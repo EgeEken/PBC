@@ -1,0 +1,5 @@
+numpy==2.3.5
+Pillow==12.3.0
+numba==0.65.1
+pandas
+scikit-image==0.26.0
