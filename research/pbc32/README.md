@@ -32,3 +32,35 @@ C produced byte-identical streams for all 80 image/preset pairs. Serial validati
 - HPT is a development set, not independent holdout; no statistical significance or production concurrency claim.
 
 The original complete research archive is retained in the conversation as PBC32_experiments.zip. The initial benchmark prototypes used scoped module-level overrides and are not suitable for concurrent production encoding. This branch is for experiments, not deployment; preserve main and 3.1.2.
+
+
+## Follow-up: combined variants and resolution cap sweep
+
+Four HPT images (cat.jpg, googlewiki.png, coast.jpg, monkey.png), all four presets, eight variants, 128 configurations. Single serial encode and decode per case; timing noise is substantial, so treat timings as exploratory. Full independent decoder equality checks passed; C was byte-identical to base on all 16 cases. Reran test32.py (405 predictor/bitplane, 680 cache/rectangle, 26 RGB/RGBA tests).
+
+| Variant | Matched-rate delta | Matched PSNR delta | Mean paired encode delta | RD wins/16 |
+|---|---:|---:|---:|---:|
+| C | 0% | 0 dB | -16.23% | 0 |
+| CB | -3.17% | +0.100 dB | -14.08% | 5 |
+| CF | -4.50% | +0.111 dB | +12.39% | 4 |
+| CBF | -10.29% | +0.265 dB | +14.48% | 5 |
+| C125k | +17.61% | -0.447 dB | -38.21% | 0 |
+| C500k | -13.55% | +0.530 dB | +10.98% | 0 |
+| C1000k | -19.96% | +1.181 dB | +38.95% | 0 |
+
+Fixed higher caps change the operating points substantially; same-preset files are much larger, and the estimated RD gains only apply to overlapping bitrate/PSNR support. Do not equate these with same-preset savings. C+B and C+500K should be repeated over all 20 images and an independent holdout; CBF is promising but needs search-cost reduction. No release or hosted changes.
+
+## Reproduction on the research branch
+
+From repository root, use the original learned checkpoint and add the root to PYTHONPATH. On Windows PowerShell use $env:PYTHONPATH = "." and set thread environment variables similarly. Install research/pbc32/requirements.txt as needed. Provide the original HPT image directory separately; it is not included in this branch.
+
+```bash
+export PYTHONPATH=.
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 NUMBA_NUM_THREADS=1 MKL_NUM_THREADS=1
+python research/pbc32/test32.py
+python research/pbc32/bench32.py --images /path/to/hpt_data --out trials.csv --repeats 5 --decode-repeats 5
+python research/pbc32/analyze32.py trials.csv --prefix analyzed
+python research/pbc32/bench32.py --images /path/to/hpt_data --out followup.csv --variants base C CB CF CBF C125k C500k C1000k --files cat.jpg googlewiki.png coast.jpg monkey.png --repeats 1 --decode-repeats 1
+```
+
+All prior primary, supplemental, serial and distillation results are in results/. Follow-up results are followup.csv and followup_final_*.csv. The source files and experimental checkpoint were transferred from the tested local archive using Git blobs; root codec files remain unchanged. The research subclass retains vectorized bitstream overrides. Experimental hooks remain single-threaded per process; no production concurrency guarantee.

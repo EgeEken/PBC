@@ -1,0 +1,9 @@
+variant,image,matched_psnr_db,matched_log_rate,matched_rate_percent
+base,cathedral.png,0.0,0.0,0.0
+base,flag.jpg,0.0,0.0,0.0
+base,googlewiki.png,0.0,0.0,0.0
+base,ratedistortion.png,0.0,0.0,0.0
+C,cathedral.png,0.0,0.0,0.0
+C,flag.jpg,0.0,0.0,0.0
+C,googlewiki.png,0.0,0.0,0.0
+C,ratedistortion.png,0.0,0.0,0.0

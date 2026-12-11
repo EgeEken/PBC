@@ -1,0 +1,17 @@
+variant,image,matched_psnr_db,matched_log_rate,matched_rate_percent
+base,cathedral.png,0.0,0.0,0.0
+base,flag.jpg,0.0,0.0,0.0
+base,googlewiki.png,0.0,0.0,0.0
+base,ratedistortion.png,0.0,0.0,0.0
+C,cathedral.png,0.0,0.0,0.0
+C,flag.jpg,0.0,0.0,0.0
+C,googlewiki.png,0.0,0.0,0.0
+C,ratedistortion.png,0.0,0.0,0.0
+C2,cathedral.png,0.0,0.0,0.0
+C2,flag.jpg,0.0,0.0,0.0
+C2,googlewiki.png,0.0,0.0,0.0
+C2,ratedistortion.png,0.0,0.0,0.0
+E2,cathedral.png,-0.11838522763339016,0.1118092824671254,11.829956097241466
+E2,flag.jpg,-0.2415932770445961,0.09863656287149708,10.366511378061293
+E2,googlewiki.png,-0.08829298954027974,0.10614969462120047,11.19883227189174
+E2,ratedistortion.png,-1.0212853457174798,0.1349845735200941,14.451912831379474
