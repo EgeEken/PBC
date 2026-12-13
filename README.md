@@ -197,13 +197,11 @@ Outliers (JXL encoding under q3, avif over q90, and JPEG2000 decoding over q70 a
 
 ## V3.1
 
-### Bunch of performance optimizations, leading to significantly better encode and decode speeds with no RD cost
+### Proper entropy coding and a bunch of optimizations, leading to significantly better bitrates, encode and decode speeds with no RD cost
 
 ### Local Benchmark Improvement Results
 
-<img height="300" alt="image" src="https://github.com/user-attachments/assets/c522cca9-c206-4f72-8db8-11509da35a5b" />
-
-<img height="300" alt="image" src="https://github.com/user-attachments/assets/bd450e2a-5428-4182-8e27-db6dafe87572" />
+<img width="7170" height="1601" alt="comparison_5panel" src="https://github.com/user-attachments/assets/21daab09-5e6b-4ee1-94ec-dfbc772dd076" />
 
 ### HF Space Allocated Free CPU Speed Benchmark Results
 <img height="300" alt="image" src="https://github.com/user-attachments/assets/54a32b58-0f65-459c-b38c-e9b3f591a27a" />
