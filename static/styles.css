@@ -349,3 +349,32 @@ input[type=range]::-moz-range-thumb{
 }
 
 .job-cancel{pointer-events:auto;margin-top:8px;}
+
+/* PBC 3.1 public demo */
+.lede{max-width:unset}
+.sweep-link-btn{display:inline-flex;align-items:center;gap:.55rem;background:transparent;color:var(--red-dim);border:1px solid #492326;border-radius:8px;font:inherit;font-size:13px;padding:8px 14px;cursor:pointer;margin-left:4px;}
+.sweep-link-btn:hover{color:var(--red);border-color:var(--red-dim)}
+.repo{display:block;width:max-content}
+.preset-head{margin-bottom:1.2rem}
+.params{border-bottom:1px solid var(--border);padding-bottom:1.6rem}
+#preset-buttons{flex-wrap:wrap;justify-content:flex-end}
+#preset-buttons .seg-btn{padding:6px 15px}
+.pair .canvas-cell img:not([src]){visibility:hidden}
+.viewer-controls{flex-wrap:wrap;justify-content:center}
+#full-comparison{order:7;color:var(--muted);background:var(--surface2);border-color:var(--border2)}
+#full-comparison.holding{background:var(--border2);color:var(--text)}
+#hold-jp2.holding{background:var(--hc);border-color:var(--hc);color:#fff}
+.comparison-dashboard{width:min(1120px,90vw);max-height:82vh;overflow:auto;padding:16px}
+.comparison-title{text-align:center;margin-bottom:20px}
+.comparison-title h2{margin:0 0 7px;font-size:24px}
+.comparison-title p{margin:0;color:var(--dim);font-size:13px}
+.comparison-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.comparison-panel{border:1px solid var(--border);border-radius:14px;background:var(--surface);padding:20px;min-width:0}
+.comparison-panel h3{margin:0 0 4px;font-size:16px}
+.comparison-panel small{display:block;color:var(--dim);margin-bottom:16px}
+.comparison-bar-row{display:grid;grid-template-columns:90px minmax(0,1fr) 96px;align-items:center;gap:12px;margin:12px 0;font-size:12px}
+.comparison-bar-row>span:last-child{text-align:right;font-family:'JetBrains Mono',monospace;font-size:11px}
+.comparison-track{height:15px;background:var(--surface2);border-radius:3px;overflow:hidden}
+.comparison-track>div{height:100%;border-radius:3px}
+.match-gap{color:var(--dim);font-size:12px}
+@media(max-width:700px){.comparison-grid{grid-template-columns:1fr}.comparison-bar-row{grid-template-columns:70px minmax(0,1fr) 86px;gap:7px}.params-head{gap:10px}.preset-head{align-items:flex-start}}

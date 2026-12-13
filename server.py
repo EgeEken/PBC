@@ -1,93 +1,44 @@
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
-import ast
-import base64
-import glob
 import io
 import json
 import math
 import os
-_HERE = os.path.dirname(os.path.abspath(__file__))
 import time
-from typing import List
-
 import tempfile
+import threading
+from functools import lru_cache
+from pathlib import Path
 from fastapi import FastAPI, File, Form, Request, UploadFile, HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse, Response, FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 from PIL import Image, ImageOps
-try:
-    import pillow_jxl  # noqa: F401 — registers JXL with PIL
-except Exception:
-    pass
 import numpy as np
-import cv2
-
-from PBC2_4 import PBC, PBC2Config, PBC2Result
 from PBC3 import PBC3, PBC3Config, preload_numba
 from PBC3_animation import animate_pbc3
-import pbc3_sweep
-import pbc3_quick_rd
+from pbc3_types import BitReader
+import pbc3_ops as ops
 import pbc3_benchmark
-import train_api
+import pbc3_decoder
 
-import urllib.request
-
-import threading
-
-BENCHMARK_LOCK = threading.Lock()
-BENCHMARK_OWNER = {"name": None}
-BENCHMARK_OWNER_LOCK = threading.Lock()
+_HERE = os.path.dirname(os.path.abspath(__file__))
+MAX_UPLOAD = 64 * 1024 * 1024
 
 
-def _release_benchmark_lock(name):
-    with BENCHMARK_OWNER_LOCK:
-        if BENCHMARK_OWNER.get("name") != name:
-            return
-        BENCHMARK_OWNER["name"] = None
-        BENCHMARK_LOCK.release()
+async def read_upload(upload):
+    if upload is None:
+        raise HTTPException(400, "Missing file")
+    if upload.size is not None and upload.size > MAX_UPLOAD:
+        raise HTTPException(413, "File exceeds 64 MiB")
+    data = await upload.read(MAX_UPLOAD + 1)
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "File exceeds 64 MiB")
+    return data
 
 
-def _benchmark_busy():
-    return bool(
-        pbc3_sweep.status().get("running")
-        or pbc3_quick_rd.status().get("running")
-        or pbc3_benchmark.status().get("running")
-        or train_api.status().get("running")
-    )
-
-
-def _guarded_benchmark_start(name, start_fn, status_fn, *args):
-    if _benchmark_busy():
-        return {"ok": False, "error": "Another benchmark is already running."}
-    if not BENCHMARK_LOCK.acquire(blocking=False):
-        return {"ok": False, "error": "Another benchmark is already running."}
-
-    with BENCHMARK_OWNER_LOCK:
-        BENCHMARK_OWNER["name"] = name
-
-    try:
-        result = start_fn(*args)
-    except Exception:
-        _release_benchmark_lock(name)
-        raise
-
-    if isinstance(result, dict) and result.get("error"):
-        _release_benchmark_lock(name)
-        return result
-
-    def monitor():
-        deadline = time.time() + 5.0
-        while time.time() < deadline and not status_fn().get("running"):
-            time.sleep(0.05)
-        while status_fn().get("running"):
-            time.sleep(0.25)
-        _release_benchmark_lock(name)
-
-    threading.Thread(target=monitor, daemon=True).start()
-    return result
+BENCHMARK_LOCK = pbc3_benchmark.JOB_LOCK
 
 import importlib.util
 from PIL import features, __version__ as PIL_VERSION
@@ -96,182 +47,22 @@ print(f"[startup] Pillow {PIL_VERSION} · native AVIF={features.check('avif')} �
 
 app = FastAPI(title="PBC Compression Demo")
 
-CANVAS = 256
-
-TOPICS = ["nature", "city", "animals", "food", "architecture", "landscape",
-          "technology", "sports", "flowers", "beach", "mountains", "street", "cats"]
-
-PROVIDERS = [
-    lambda s: f"https://picsum.photos/seed/{s}/{CANVAS}/{CANVAS}",            # dead from HF, last resort
-    lambda s: f"https://loremflickr.com/{CANVAS}/{CANVAS}/{TOPICS[s % len(TOPICS)]}?lock={s}",
-    lambda s: f"https://loremflickr.com/{CANVAS}/{CANVAS}?lock={s}",          # untagged backup
-]
-_good = {"i": 0}
-
-def _fetch(url, timeout=4):
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read(), r.headers.get("Content-Type", "image/jpeg")
-
-@app.get("/api/random_photo")
-def random_photo(seed: int):
-    order = [_good["i"]] + [i for i in range(len(PROVIDERS)) if i != _good["i"]]
-    for i in order:
-        try:
-            data, ctype = _fetch(PROVIDERS[i](seed))
-            _good["i"] = i
-            return Response(content=data, media_type=ctype, headers={"Cache-Control": "no-store"})
-        except Exception as e:
-            print(f"[random_photo] provider {i} failed: {e!r}", flush=True)
-    raise HTTPException(status_code=502, detail="all providers failed")
-
-# Maps the UI's resampling labels to PBC2.4 config resample names.
-RESAMPLE = {
-    "Lanczos": "lanczos",
-    "Bicubic": "bicubic",
-    "Bilinear": "bilinear",
-    "Nearest": "nearest",
-    "Box": "box",
-}
-
-def mse_metric(a, b):
-    a = np.asarray(a.convert("RGB") if isinstance(a, Image.Image) else a, dtype=np.float64)
-    b = np.asarray(b.convert("RGB") if isinstance(b, Image.Image) else b, dtype=np.float64)
-    return float(np.mean((a - b) ** 2))
-
-def _aligned_mse(orig, rec):
-    a = np.asarray(orig, dtype=np.float64)
-    b = np.asarray(rec.convert(orig.mode), dtype=np.float64)
-    return float(np.mean((a - b) ** 2))
+def read_image(raw):
+    if len(raw) > MAX_UPLOAD:
+        raise ValueError("Image exceeds 64 MiB")
+    with Image.open(io.BytesIO(raw)) as source:
+        if source.width * source.height > PBC3.MAX_PIXELS:
+            raise ValueError("Image exceeds 32 megapixels")
+        src = ImageOps.exif_transpose(source)
+        return src.convert("RGBA" if PBC3._has_alpha(src) else "RGB")
 
 
-def _ssim_maps(a, b):
-    C1 = (0.01 * 255) ** 2
-    C2 = (0.03 * 255) ** 2
-
-    mu_a = cv2.GaussianBlur(a, (11, 11), 1.5)
-    mu_b = cv2.GaussianBlur(b, (11, 11), 1.5)
-
-    mu_a2 = mu_a * mu_a
-    mu_b2 = mu_b * mu_b
-    mu_ab = mu_a * mu_b
-
-    sa = cv2.GaussianBlur(a * a, (11, 11), 1.5) - mu_a2
-    sb = cv2.GaussianBlur(b * b, (11, 11), 1.5) - mu_b2
-    sab = cv2.GaussianBlur(a * b, (11, 11), 1.5) - mu_ab
-
-    cs = (2 * sab + C2) / (sa + sb + C2)
-    ssim = ((2 * mu_ab + C1) / (mu_a2 + mu_b2 + C1)) * cs
-
-    return float(ssim.mean()), float(cs.mean())
+def rgb_mse(orig, rec):
+    return pbc3_benchmark._mse(np.asarray(orig.convert("RGB")), np.asarray(rec.convert("RGB")))
 
 
-def _ms_ssim_2d(a, b):
-    weights = np.array([0.0448, 0.2856, 0.3001, 0.2363, 0.1333])
-    a = a.astype(np.float64)
-    b = b.astype(np.float64)
-
-    mssim = []
-    mcs = []
-
-    for i in range(len(weights)):
-        s, cs = _ssim_maps(a, b)
-        mssim.append(s)
-        mcs.append(cs)
-
-        if i < len(weights) - 1:
-            h = max(1, a.shape[0] // 2)
-            w = max(1, a.shape[1] // 2)
-            a = cv2.resize(a, (w, h), interpolation=cv2.INTER_AREA)
-            b = cv2.resize(b, (w, h), interpolation=cv2.INTER_AREA)
-
-    mssim = np.clip(np.array(mssim), 1e-8, 1.0)
-    mcs = np.clip(np.array(mcs), 1e-8, 1.0)
-
-    return float(np.prod(mcs[:-1] ** weights[:-1]) * (mssim[-1] ** weights[-1]))
-
-
-def ms_ssim_rgb(a, b):
-    a = np.asarray(a.convert("RGB") if isinstance(a, Image.Image) else a)
-    b = np.asarray(b.convert("RGB") if isinstance(b, Image.Image) else b)
-    return float(np.mean([_ms_ssim_2d(a[:, :, c], b[:, :, c]) for c in range(3)]))
-
-
-def edge_similarity(a, b):
-    a = np.asarray(a.convert("RGB") if isinstance(a, Image.Image) else a)
-    b = np.asarray(b.convert("RGB") if isinstance(b, Image.Image) else b)
-
-    a = cv2.cvtColor(a, cv2.COLOR_RGB2GRAY).astype(np.float64)
-    b = cv2.cvtColor(b, cv2.COLOR_RGB2GRAY).astype(np.float64)
-
-    ax = cv2.Sobel(a, cv2.CV_64F, 1, 0, ksize=3)
-    ay = cv2.Sobel(a, cv2.CV_64F, 0, 1, ksize=3)
-    bx = cv2.Sobel(b, cv2.CV_64F, 1, 0, ksize=3)
-    by = cv2.Sobel(b, cv2.CV_64F, 0, 1, ksize=3)
-
-    ga = np.sqrt(ax * ax + ay * ay)
-    gb = np.sqrt(bx * bx + by * by)
-
-    return float((2 * np.mean(ga * gb) + 1e-6) / (np.mean(ga * ga) + np.mean(gb * gb) + 1e-6))
-
-
-def laplacian_similarity(a, b):
-    a = np.asarray(a.convert("RGB") if isinstance(a, Image.Image) else a)
-    b = np.asarray(b.convert("RGB") if isinstance(b, Image.Image) else b)
-
-    a = cv2.cvtColor(a, cv2.COLOR_RGB2GRAY).astype(np.float64)
-    b = cv2.cvtColor(b, cv2.COLOR_RGB2GRAY).astype(np.float64)
-
-    la = cv2.Laplacian(a, cv2.CV_64F, ksize=3)
-    lb = cv2.Laplacian(b, cv2.CV_64F, ksize=3)
-
-    return float((2 * np.mean(la * lb) + 1e-6) / (np.mean(la * la) + np.mean(lb * lb) + 1e-6))
-
-
-def composite_quality(a, b):
-    mse = mse_metric(a, b)
-
-    m = np.clip(ms_ssim_rgb(a, b), 0.0, 1.0)
-    e = np.clip(edge_similarity(a, b), 0.0, 1.0)
-    l = np.clip(laplacian_similarity(a, b), 0.0, 1.0)
-
-    mse_quality = math.exp(-mse / 140.0)
-
-    return float(0.40 * m + 0.25 * e + 0.25 * l + 0.10 * mse_quality)
-
-
-def generate_multlist(bit_count, min_val, max_val, mode="Stable_Uniform"):
-    if mode in ("PBC Default", "PBC_Default", "PBCDefault"):
-        return [-10, 0, 5, 20]
-
-    if min_val > max_val:
-        min_val, max_val = max_val, min_val
-    if min_val == max_val:
-        max_val = min_val + 1
-    count = 2 ** int(bit_count)
-    if mode == "Random":
-        vals = sorted(np.random.default_rng(28042003).integers(min_val, max_val + 1, size=count).tolist())
-    else:
-        vals = np.linspace(min_val, max_val, count, dtype=int).tolist()
-    if mode == "Stable_Uniform":
-        closest = min(vals, key=lambda x: abs(x))
-        if abs(closest) > 1:
-            vals.remove(max(vals, key=lambda x: abs(x)))
-            vals.append(0)
-
-    return sorted(set(int(v) for v in vals)) or [0]
-
-
-# High-resolution multiplier list (bit count 7, range -255..255) for the landing
-# teaser. Compression rate is irrelevant there, so a richer palette just makes the
-# streamed build look better without costing extra time.
-DEMO_MULT_LIST = generate_multlist(7, -255, 255, "Stable_Uniform")
-
-
-def _png_b64(img: Image.Image, compress_level: int = 6) -> str:
-    buf = io.BytesIO()
-    img.save(buf, format="PNG", compress_level=compress_level)
-    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+def psnr(mse):
+    return pbc3_benchmark._psnr(mse)
 
 
 def _f(v, d):
@@ -309,18 +100,19 @@ PBC3_FIELDS = {
     "patch_palette_bitcount": int, "quality_target_mae": float, "mask_size": int,
     "anchor_block_size": int,
     "positive_bias": _truthy, "use_lzma": _truthy, "random_seed": int,
-    "debug_mode": _truthy, "debug_print": _truthy,
     "learned_filler_enabled": _truthy, "learned_filler_q": float,
     "learned_filler_top_k": int, "learned_filler_candidates": int,
 }
 
-@app.get("/api/multlist")
-def multlist(bit_count: int = 2, min: int = -10, max: int = 20, mode: str = "Stable_Uniform"):
-    return {"list": list(generate_multlist(bit_count, min, max, mode))}
-
-
 CODEC_WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pbc")
 CODEC_SLOTS = threading.BoundedSemaphore(4)
+
+
+def _locked_work(work, cancelled, *args):
+    with pbc3_benchmark.MEASURE_LOCK:
+        if cancelled.is_set():
+            return Response(status_code=499)
+        return work(cancelled, *args)
 
 
 async def run_codec(request, work, *args):
@@ -328,7 +120,7 @@ async def run_codec(request, work, *args):
         raise HTTPException(503, "Codec queue is full. Try again shortly.")
     cancelled = threading.Event()
     try:
-        job = CODEC_WORKER.submit(work, cancelled, *args)
+        job = CODEC_WORKER.submit(_locked_work, work, cancelled, *args)
     except BaseException:
         CODEC_SLOTS.release()
         raise
@@ -361,13 +153,6 @@ def image_result(metadata, image, pbc_data, delivery, mark=None):
         mark("png_reconstructed")
     if delivery == "png":
         return Response(png, media_type="image/png")
-    if delivery != "preview":
-        metadata["reconstructed_image"] = "data:image/png;base64," + base64.b64encode(png).decode()
-        metadata["pbc_base64"] = base64.b64encode(pbc_data).decode()
-        if mark:
-            mark("encode_payload")
-        return JSONResponse(metadata)
-
     metadata["preview_is_full_size"] = preview.size == image.size
     boundary = uuid4().hex
     parts = []
@@ -393,7 +178,7 @@ async def compress(request: Request):
         upload = form.get("image")
         if upload is None or not hasattr(upload, "read"):
             return JSONResponse({"error": "No image provided"}, status_code=400)
-        raw_bytes = await upload.read()
+        raw_bytes = await read_upload(upload)
         return await run_codec(request, _compress, dict(form), raw_bytes, time.perf_counter())
 
 
@@ -407,8 +192,7 @@ def _compress(cancelled, form, raw_bytes, queued_at):
         t = time.perf_counter()
 
     try:
-        src = ImageOps.exif_transpose(Image.open(io.BytesIO(raw_bytes)))
-        img = src.convert("RGBA") if PBC3._has_alpha(src) else src.convert("RGB")
+        img = read_image(raw_bytes)
     except Exception as exc:
         return JSONResponse({"error": f"Could not read image: {exc}"}, status_code=400)
     w, h = img.size
@@ -418,7 +202,9 @@ def _compress(cancelled, form, raw_bytes, queued_at):
     mode = mode if mode in {"Auto", "Semi", "Manual"} else "Manual"
     if mode == "Auto":
         preset = form.get("auto_config", "quality")
-        config = PBC3_PRESETS.get(preset, PBC3Config.quality)()
+        if preset not in PBC3_PRESETS:
+            raise HTTPException(400, "Unknown preset")
+        config = PBC3_PRESETS[preset]()
         kwargs = {"auto_config": preset}
     else:
         preset = None
@@ -454,13 +240,29 @@ def _compress(cancelled, form, raw_bytes, queued_at):
         config.learned_filler_model_path = os.path.join(_HERE, config.learned_filler_model_path)
 
     try:
-        result = PBC3.compress(img, config=config, cancelled=cancelled.is_set)
+        config.compute_final_mse = False
+        config.debug_mode = config.debug_print = False
+        if not 0 <= config.patch_count <= 500 or not 1 <= config.auto_downsample_max_pixels <= 4_000_000 or config.warm_downsample_max_pixels > 8_000_000:
+            raise ValueError("Unsupported public compression configuration")
+        if config.downsample_rate != -1 and not 1 <= config.downsample_rate <= 16:
+            raise ValueError("Unsupported downsample rate")
+        bounds = {"search_depth": (0, 2000), "proposal_depth": (0, 500), "exact_depth": (0, 200),
+                  "top_k": (1, 200), "min_patch_size": (1, 1024), "max_patch_size": (1, 2000),
+                  "min_cell_size": (1, 64), "max_cell_size": (1, 256), "cell_sizes_per_candidate": (1, 16),
+                  "anchor_block_size": (1, 64), "init_search_depth": (0, 50), "downsample_init_cell_size": (1, 64),
+                  "learned_filler_q": (0, 1), "search_q_start": (0, 1), "search_q_end": (0, 1),
+                  "q_init": (0, 1), "q_start": (0, 1), "q_end": (0, 1), "quality_target_mae": (0, 50)}
+        if any(not lo <= getattr(config, key) <= hi for key, (lo, hi) in bounds.items()):
+            raise ValueError("Compression parameters outside the supported range")
+        result = PBC3.compress(img, config=config)
+        if cancelled.is_set():
+            return Response(status_code=499)
     except Exception as exc:
         return JSONResponse({"error": f"Compression failed: {exc}"}, status_code=400)
     reconstructed = result.image                      # keep alpha if present
     mark("compress")
 
-    mse = float(result.mse)
+    mse = rgb_mse(img, reconstructed)
     mark("mse")
 
     original_raw = w * h * len(img.getbands())
@@ -473,8 +275,12 @@ def _compress(cancelled, form, raw_bytes, queued_at):
         "compressed_kb": round(compressed / 1024, 2),
         "compression_rate": round(original_raw / compressed, 2) if compressed else 0,
         "compression_percent": round(compressed / original_raw * 100, 2) if original_raw else 0,
-        "mse": round(mse, 2),
-        "time_seconds": round(result.encode_seconds, 2),
+        "mse": mse,
+        "psnr": psnr(mse),
+        "compressed_bytes": compressed,
+        "bpp": compressed * 8 / (w * h),
+        "encode_seconds": result.encode_seconds,
+        "time_seconds": result.encode_seconds,
         "stage_timings": stages,
         "params": {"mode": mode, **{k: (list(v) if isinstance(v, tuple) else v) for k, v in kwargs.items()}},
     }, reconstructed, result.data, form.get("delivery"), mark)
@@ -482,34 +288,51 @@ def _compress(cancelled, form, raw_bytes, queued_at):
     return response
 
 
-@app.post("/api/stream_compress")
-async def stream_compress(image: UploadFile = File(...), downsample_initialize: str = Form("false")):
-    raw = await image.read()
-    img = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+@lru_cache(maxsize=4)
+def demo_frames(sample):
+    with Image.open(Path(_HERE) / "static" / "samples" / f"{sample}.jpg") as source:
+        original = ImageOps.fit(ImageOps.exif_transpose(source).convert("RGB"), (384, 384), Image.Resampling.LANCZOS)
+    cfg = PBC3Config.high_quality(learned_filler_model_path=str(Path(_HERE) / "patch_policy.npz"), compute_final_mse=False)
+    result = PBC3.compress(original, cfg)
+    version, body = PBC3._open_body(result.data)
+    br = BitReader(body)
+    down, ow, oh, w, h, color, channels, channel_bits, bias, alpha, count, bases, warm, ww, wh, split = PBC3._read_header(br)
+    canvas = np.zeros((h, w, channels), dtype=np.int32)
+    for c, base in enumerate(bases):
+        canvas[:, :, c] = base
+    frames = [PBC3._canvas_to_image(canvas, color, alpha).resize(original.size)]
+    for i in range(count):
+        if warm and i == split:
+            canvas = PBC3._resize_canvas(canvas, ww, wh)
+        c, x, y, pw, ph, cell, values, _ = PBC3._read_patch(br, channel_bits, bias, version)
+        ops.apply_grid(canvas[:, :, c], x, y, pw, ph, cell, values)
+        frame = PBC3._canvas_to_image(canvas, color, alpha)
+        frames.append(frame.resize(original.size, Image.Resampling.BICUBIC) if frame.size != original.size else frame)
+    frames[-1] = PBC3.decompress(result.data).image
+    # WebP durations are milliseconds; final frame is held for one second.
+    durations = [round((i+1)*4000/count)-round(i*4000/count) for i in range(count)] + [1000] if count else [5000]
+    out, still, src = io.BytesIO(), io.BytesIO(), io.BytesIO()
+    frames[0].save(out, format="WEBP", save_all=True, append_images=frames[1:], duration=durations, loop=1, lossless=True, method=0)
+    frames[-1].save(still, format="WEBP", lossless=True, method=0)
+    original.save(src, format="WEBP", lossless=True, method=0)
+    return out.getvalue(), still.getvalue(), src.getvalue()
 
-    def gen():
-        for ev in PBC3.compress_stream(
-            img,
-            config=PBC3Config.high_quality(
-                auto_downsample_init=_truthy(downsample_initialize),
-                patch_count=150,
-                max_patch_size=48,
-                min_cell_size=1,
-                max_cell_size=16,
-                q_init=0.5, q_start=0.7, q_end=0.6,
-                search_q_start=0.6, search_q_end=0.4,
-            ),
-            frame_every=1,
-        ):
-            if ev["event"] == "frame":
-                yield json.dumps({"image": _png_b64(ev["image"])}) + "\n"
 
-    return StreamingResponse(gen(), media_type="application/x-ndjson")
+@app.get("/api/demo/{sample}/{kind}")
+async def landing_demo(request: Request, sample: int, kind: str):
+    if sample not in (1, 2, 3, 4) or kind not in ("animation", "final", "source"):
+        raise HTTPException(404)
+    return await run_codec(request, _landing_demo, sample, kind)
+
+
+def _landing_demo(cancelled, sample, kind):
+    data = demo_frames(sample)[("animation", "final", "source").index(kind)]
+    return Response(data, media_type="image/webp", headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.post("/api/decode")
 async def decode(request: Request, file: UploadFile = File(...), delivery: str = Form("")):
-    return await run_codec(request, _decode, await file.read(), delivery)
+    return await run_codec(request, _decode, await read_upload(file), delivery)
 
 
 def _decode(_cancelled, raw, delivery):
@@ -532,7 +355,10 @@ def _decode(_cancelled, raw, delivery):
         "compressed_kb": round(compressed / 1024, 2),
         "compression_rate": round(original_raw / compressed, 2) if compressed else 0,
         "compression_percent": round(compressed / original_raw * 100, 2) if original_raw else 0,
-        "time_seconds": round(elapsed, 2),
+        "time_seconds": elapsed,
+        "decode_seconds": elapsed,
+        "compressed_bytes": compressed,
+        "bpp": compressed * 8 / (w * h),
         "decoded": True,
     }, img, raw, delivery)
 
@@ -567,12 +393,7 @@ def _jp2_rate(q):
 
 
 def _encode_codec_bytes(img, fmt, q):
-    buf = io.BytesIO()
-    if fmt == "JPEG2000":
-        img.save(buf, format="JPEG2000", quality_mode="rates", quality_layers=[_jp2_rate(q)])
-    else:
-        img.save(buf, format=fmt, quality=int(q))
-    return buf.getvalue()
+    return pbc3_benchmark._encode_codec_bytes(img, fmt, q)
 
 
 def _guess_quality(fmt, target_bpp):
@@ -612,11 +433,13 @@ def _match_codec_gen(img, fmt, target_bpp, pixels, max_iters=12):
         if q in tried:
             return tried[q], False
         try:
+            t = time.perf_counter()
             data = _encode_codec_bytes(img, fmt, q)
+            encode_seconds = time.perf_counter() - t
         except Exception:
             tried[q] = None
             return None, False
-        r = {"q": q, "bpp": len(data) * 8 / pixels, "data": data}
+        r = {"q": q, "bpp": len(data) * 8 / pixels, "data": data, "encode_seconds": encode_seconds}
         tried[q] = r
         if better(r):
             best["ref"] = r
@@ -630,7 +453,7 @@ def _match_codec_gen(img, fmt, target_bpp, pixels, max_iters=12):
         return
 
     hi = None
-    step = 1
+    step = max(1, _guess_quality(fmt, target_bpp) - lo["q"])
     while lo["q"] < qmax:                       # gallop up to bracket the target
         r, isnew = enc(min(qmax, lo["q"] + step))
         if r is None:
@@ -679,188 +502,9 @@ def _match_codec(img, fmt, target_bpp, pixels):
 #  SWEEP ANALYZER  -  read Optuna SQLite studies, compute Pareto fronts, codec baselines, artifacts.
 # ====================================================================================================
 
-PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
-UPLOAD_DIR = os.path.join(PROJECT_DIR, "_sweep_uploads")
-DEFAULT_DB = "pbc_hpt.db"
-IMAGE_EXTS = ("*.png", "*.jpg", "*.jpeg", "*.webp")
-
-
-def _nd(obj):
-    return json.dumps(obj) + "\n"
-
-
-def _safe_path(*parts):
-    p = os.path.abspath(os.path.join(PROJECT_DIR, *parts))
-    if not p.startswith(PROJECT_DIR + os.sep) and p != PROJECT_DIR:
-        raise ValueError("Path escapes the project directory.")
-    return p
-
-def _pareto_mask(values):
-    """values: (n, 3) array in 'maximize' orientation [-speed, -bpp, quality]."""
-    n = len(values)
-    mask = np.ones(n, dtype=bool)
-    for i in range(n):
-        if not mask[i]:
-            continue
-        dominated = np.all(values <= values[i], axis=1) & np.any(values < values[i], axis=1)
-        dominated[i] = False
-        mask[dominated] = False
-    return mask
-
-def _in_range(mp, lo, hi):
-    return (lo is None or mp >= lo) and (hi is None or mp <= hi)
-
-
-def _pbc3_trials(study, mp_min=None, mp_max=None):
-    import optuna
-    completed = [t for t in study.trials
-                 if t.state == optuna.trial.TrialState.COMPLETE and t.values and len(t.values) == 3]
-    rows = []
-    for t in completed:
-        cfg = t.user_attrs.get("config") or {}
-        kind = t.user_attrs.get("kind") or ("baseline" if cfg.get("codec") else "pbc3")
-
-        if mp_min is not None or mp_max is not None:
-            sub = [r for r in (t.user_attrs.get("per_image") or []) if _in_range(r["mp"], mp_min, mp_max)]
-            if not sub:
-                continue
-            seconds = float(np.mean([r["seconds"] for r in sub]))
-            bpp = float(np.mean([r["bpp"] for r in sub]))
-            mse = float(np.mean([r["mse"] for r in sub]))
-        else:
-            seconds, bpp, mse = t.values
-
-        rows.append((t, seconds, bpp, mse, kind, cfg))
-
-    pareto = [False] * len(rows)
-    pbc_rows = [(i, s, b, m) for i, (_, s, b, m, kind, _) in enumerate(rows) if kind == "pbc3"]
-    if pbc_rows:
-        orient = np.array([[-s, -b, -m] for _, s, b, m in pbc_rows], dtype=np.float64)
-        mask = _pareto_mask(orient)
-        for (i, _, _, _), is_pareto in zip(pbc_rows, mask):
-            pareto[i] = bool(is_pareto)
-
-    out = []
-    for i, (t, s, b, m, kind, cfg) in enumerate(rows):
-        out.append({
-            "number": t.number, "speed": s, "bpp": b, "mse": m,
-            "pareto": pareto[i], "baseline": t.user_attrs.get("baseline"),
-            "preset": t.user_attrs.get("preset"),
-            "kind": kind,
-            "codec": cfg.get("codec"), "q": cfg.get("q"), "params": cfg,
-        })
-    return out
-
 @app.get("/api/presets")
 def presets():
     return {name: vars(fn()) for name, fn in PBC3_PRESETS.items()}
-
-@app.get("/api/sweeps/study")
-def sweeps_study(mp_min: float = None, mp_max: float = None):
-    import optuna
-    if not os.path.exists(pbc3_sweep.DB_PATH):
-        return {"exists": False, "metric_names": list(pbc3_sweep.METRIC_NAMES), "trials": [], "completed": 0, "pareto": 0}
-    study = optuna.load_study(study_name=pbc3_sweep.STUDY, storage=pbc3_sweep.STORAGE)
-    trials = _pbc3_trials(study, mp_min, mp_max)
-    return {"exists": True, "study_name": pbc3_sweep.STUDY,
-            "metric_names": list(pbc3_sweep.METRIC_NAMES),
-            "completed": len(trials), "pareto": sum(1 for t in trials if t["pareto"]),
-            "trials": trials}
-
-@app.post("/api/sweeps/run/start")
-async def sweeps_run_start(request: Request):
-    body = await request.json()
-    return _guarded_benchmark_start(
-        "sweep",
-        pbc3_sweep.start,
-        pbc3_sweep.status,
-        body.get("mode", "optimizer"),
-        body.get("spec"),
-    )
-
-
-@app.post("/api/sweeps/run/stop")
-def sweeps_run_stop():
-    return pbc3_sweep.stop()
-
-
-@app.get("/api/sweeps/run/status")
-def sweeps_run_status():
-    return pbc3_sweep.status()
-
-
-@app.get("/api/quick_rd/status")
-def quick_rd_status():
-    return pbc3_quick_rd.status()
-
-
-@app.post("/api/quick_rd/start")
-def quick_rd_start():
-    return _guarded_benchmark_start("quick_rd", pbc3_quick_rd.start, pbc3_quick_rd.status)
-
-
-@app.post("/api/quick_rd/stop")
-def quick_rd_stop():
-    return pbc3_quick_rd.stop()
-
-
-@app.get("/api/quick_rd/results")
-def quick_rd_results(mp_min: float = None, mp_max: float = None):
-    return pbc3_quick_rd.results(mp_min, mp_max)
-
-
-@app.get("/api/sweeps/run/dataset")
-def sweeps_run_dataset():
-    paths = sorted(p for ext in pbc3_sweep.IMAGE_EXTS
-                   for p in glob.glob(os.path.join(pbc3_sweep.DATA_DIR, ext)))
-    images = []
-    for p in paths:
-        try:
-            with Image.open(p) as im:
-                w, h = ImageOps.exif_transpose(im).size
-            images.append({"name": os.path.basename(p), "mp": round(w * h / 1e6, 3)})
-        except Exception:
-            pass
-    return {"count": len(images), "images": images}
-
-
-@app.get("/api/sweeps/run/params")
-def sweeps_run_params():
-    out = []
-    for name, kind, *a in pbc3_sweep.SEARCH_SPACE:
-        if kind == "cat":
-            out.append({"name": name, "kind": "cat", "options": a[0]})
-        else:
-            out.append({"name": name, "kind": kind, "min": a[0], "max": a[1]})
-    return {"params": out}
-
-
-@app.get("/api/sweeps/download_db")
-def sweeps_download_db():
-    if not os.path.exists(pbc3_sweep.DB_PATH):
-        return JSONResponse({"error": "No sweep database yet."}, status_code=404)
-    return FileResponse(pbc3_sweep.DB_PATH, filename="pbc3_sweep.db", media_type="application/octet-stream")
-
-
-@app.post("/api/sweeps/run/upload_db")
-async def sweeps_run_upload_db(file: UploadFile = File(...)):
-    if pbc3_sweep.status()["running"]:
-        return JSONResponse({"error": "Stop the sweep before replacing the database."}, status_code=409)
-    with open(pbc3_sweep.DB_PATH, "wb") as f:
-        f.write(await file.read())
-    return {"ok": True}
-
-@app.post("/api/sweeps/upload_db")
-async def sweeps_upload_db(file: UploadFile = File(...)):
-    os.makedirs(UPLOAD_DIR, exist_ok=True)
-    name = os.path.basename(file.filename or "upload.db")
-    if not name.endswith(".db"):
-        name += ".db"
-    dest = os.path.join(UPLOAD_DIR, name)
-    with open(dest, "wb") as f:
-        f.write(await file.read())
-    return {"db_path": os.path.relpath(dest, PROJECT_DIR), "db_name": name}
-
 
 @app.get("/api/benchmark/dataset")
 def benchmark_dataset():
@@ -875,27 +519,7 @@ def benchmark_status():
 @app.post("/api/benchmark/start")
 async def benchmark_start(request: Request):
     body = await request.json()
-    if "research" in body:
-        import hmac
-        expected = os.environ.get("PBC_RESEARCH_BENCHMARK_TOKEN", "")
-        if not expected:
-            raise HTTPException(status_code=404, detail="Research benchmark disabled")
-        if not hmac.compare_digest(request.headers.get("x-pbc-benchmark-token", ""), expected):
-            raise HTTPException(status_code=403, detail="Research benchmark authorization required")
-        try:
-            from research_pass9.hf_release_job import validate
-            spec = validate(body["research"])
-        except (ValueError, TypeError) as error:
-            raise HTTPException(status_code=400, detail=str(error))
-        return _guarded_benchmark_start("benchmark", pbc3_benchmark.start_research,
-            pbc3_benchmark.status, spec)
-    return _guarded_benchmark_start(
-        "benchmark",
-        pbc3_benchmark.start,
-        pbc3_benchmark.status,
-        body.get("codecs"),
-        body.get("n_trials", 1),
-    )
+    return pbc3_benchmark.start(body.get("codecs"), body.get("n_trials", 1))
 
 
 @app.post("/api/benchmark/stop")
@@ -908,65 +532,117 @@ def benchmark_results(mp_min: float = None, mp_max: float = None, run_id: str = 
     return pbc3_benchmark.results(mp_min, mp_max, run_id)
 
 
-@app.post("/api/benchmark/reset_pbc")
-def benchmark_reset_pbc():
-    result = pbc3_benchmark.reset_pbc()
-    if result.get("error"):
-        return JSONResponse(result, status_code=409)
-    return result
-
-
 @app.get("/api/benchmark/download_db")
 def benchmark_download_db():
     if not os.path.exists(pbc3_benchmark.DB_PATH):
         return JSONResponse({"error": "No benchmark database yet."}, status_code=404)
+    if pbc3_benchmark.status()["running"]:
+        raise HTTPException(409, "Wait until the database benchmark finishes before exporting.")
     return FileResponse(pbc3_benchmark.DB_PATH, filename="pbc3_benchmark.db", media_type="application/octet-stream")
 
 
-@app.post("/api/benchmark/upload_db")
-async def benchmark_upload_db(file: UploadFile = File(...)):
-    if pbc3_benchmark.status()["running"]:
-        return JSONResponse({"error": "Stop the benchmark before replacing the database."}, status_code=409)
-    with open(pbc3_benchmark.DB_PATH, "wb") as f:
-        f.write(await file.read())
-    return {"ok": True}
+@app.get("/api/benchmark/image/{name}")
+def benchmark_image(name: str):
+    paths = {p.name: p for p in pbc3_benchmark.dataset_paths()}
+    if name not in paths:
+        raise HTTPException(404)
+    return Response(benchmark_thumbnail(name), media_type="image/webp", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@lru_cache(maxsize=32)
+def benchmark_thumbnail(name):
+    with Image.open(Path(pbc3_benchmark.DATA_DIR) / name) as src:
+        im = ImageOps.exif_transpose(src).convert("RGB")
+        im.thumbnail((320, 220))
+        buf = io.BytesIO()
+        im.save(buf, format="WEBP", quality=80)
+        return buf.getvalue()
+
+
+@app.post("/api/benchmark/live")
+async def benchmark_live(request: Request, image: UploadFile = File(...)):
+    try:
+        img = await asyncio.to_thread(read_image, await read_upload(image))
+        arr = np.asarray(img.convert("RGB"))
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+    async def stream():
+        if not BENCHMARK_LOCK.acquire(blocking=False):
+            yield json.dumps({"error": "A benchmark is already running. Try again when it finishes."}) + "\n"
+            return
+        try:
+            jobs = pbc3_benchmark._jobs(None)
+            import random
+            random.Random(2003).shuffle(jobs)
+            yield json.dumps({"total": len(jobs), "width": img.width, "height": img.height}) + "\n"
+            for index, (codec, variant, q) in enumerate(jobs, 1):
+                if await request.is_disconnected():
+                    break
+                try:
+                    row = await asyncio.to_thread(pbc3_benchmark.evaluate, arr, codec, variant, q)
+                    yield json.dumps({"row": row, "done": index}) + "\n"
+                except Exception as exc:
+                    yield json.dumps({"failure": f"{codec} {variant}: {exc}", "done": index}) + "\n"
+            yield json.dumps({"complete": True}) + "\n"
+        finally:
+            BENCHMARK_LOCK.release()
+    return StreamingResponse(stream(), media_type="application/x-ndjson")
 
 
 @app.post("/api/match_codec")
-async def match_codec(image: UploadFile = File(...), codec: str = Form("jpeg"), target_bpp: float = Form(...)):
+async def match_codec(request: Request, image: UploadFile = File(...), pbc: UploadFile = File(...),
+                      codec: str = Form("jpeg"), target_bpp: float = Form(...)):
+    fmt = {"jpeg": "JPEG", "jp2": "JPEG2000", "avif": "AVIF", "webp": "WEBP", "jxl": "JXL"}.get(codec)
+    if fmt is None or not math.isfinite(target_bpp) or target_bpp <= 0:
+        raise HTTPException(400, "Invalid comparison")
+    return await run_codec(request, _compare, await read_upload(image), await read_upload(pbc), fmt, target_bpp)
+
+
+def _compare(cancelled, raw, pbc, fmt, target):
     try:
-        src = ImageOps.exif_transpose(Image.open(io.BytesIO(await image.read())))
-        has_alpha = PBC3._has_alpha(src)
-        img = src.convert("RGBA") if has_alpha else src.convert("RGB")
+        img = read_image(raw)
+        pbc3_decoder.inspect(pbc)
     except Exception as exc:
-        return JSONResponse({"error": f"Could not read image: {exc}"}, status_code=400)
-    fmt = {"jpeg": "JPEG", "jp2": "JPEG2000", "jpeg2000": "JPEG2000", "avif": "AVIF", "webp": "WEBP", "jxl": "JXL"}.get(codec.lower(), "JPEG")
-    pixels = img.size[0] * img.size[1]
-    enc_img = img if (has_alpha and fmt in ("WEBP", "AVIF", "JXL", "JPEG2000")) else img.convert("RGB")
+        raise HTTPException(400, str(exc)) from exc
+    enc_img = img if (img.mode == "RGBA" and fmt != "JPEG") else img.convert("RGB")
+    pixels = img.width * img.height
+    target = len(pbc) * 8 / pixels
+    t = time.perf_counter()
+    best = None
+    for m in _match_codec_gen(enc_img, fmt, target, pixels):
+        if cancelled.is_set():
+            return Response(status_code=499)
+        if "best" in m:
+            best = m["best"]
+    search_seconds = time.perf_counter() - t
+    if not best:
+        raise HTTPException(400, f"{fmt} encoding unavailable")
+    t = time.perf_counter()
+    with Image.open(io.BytesIO(best["data"])) as decoded:
+        rec = decoded.convert("RGBA" if img.mode == "RGBA" else "RGB")
+        rec.load()
+    decode_seconds = time.perf_counter() - t
+    t = time.perf_counter()
+    pbc_result = PBC3.decompress(pbc)
+    pbc_decode_seconds = time.perf_counter() - t
+    if pbc_result.image.size != img.size or rec.size != img.size:
+        raise HTTPException(400, "Comparison dimensions differ")
+    mse = rgb_mse(img, rec)
+    pbc_mse = rgb_mse(img, pbc_result.image)
+    meta = dict(q=best["q"], bpp=best["bpp"], mse=mse, psnr=psnr(mse),
+                compressed_bytes=len(best["data"]), size_kb=len(best["data"])/1024,
+                encode_seconds=best["encode_seconds"], decode_seconds=decode_seconds,
+                search_seconds=search_seconds, target_bpp=target,
+                pbc_decode_seconds=pbc_decode_seconds, pbc_mse=pbc_mse,
+                pbc_psnr=psnr(pbc_mse), target_gap=(best["bpp"] / target - 1))
+    # Full-resolution lossless reconstruction, binary instead of JSON/base64.
+    return image_result(meta, rec, best["data"], "full")
 
-    def gen():
-        best = None
-        for m in _match_codec_gen(enc_img, fmt, target_bpp, pixels):
-            if "best" in m:
-                best = m["best"]
-            else:
-                print(f"[match_codec] {fmt} q{m['q']:>3} -> bpp {m['bpp']:.5f}  (target {target_bpp:.5f})", flush=True)
-                yield _nd({"q": m["q"], "bpp": m["bpp"]})
-        if not best:
-            yield _nd({"error": f"{fmt} encoding unavailable."})
-            return
-        rec = Image.open(io.BytesIO(best["data"]))
-        print(f"[match_codec] {fmt} BEST q{best['q']} -> bpp {best['bpp']:.5f}  {len(best['data'])/1024:.2f} KB", flush=True)
-        yield _nd({"done": True, "image": _png_b64(rec.convert("RGBA") if has_alpha else rec.convert("RGB")),
-                   "q": best["q"], "bpp": best["bpp"],
-                   "mse": round(_aligned_mse(img, rec), 2),
-                   "size_kb": round(len(best["data"]) / 1024, 2)})
-
-    return StreamingResponse(gen(), media_type="application/x-ndjson")
 
 @app.post("/api/animate")
 async def animate(request: Request, file: UploadFile = File(...), original: UploadFile = File(None)):
-    return await run_codec(request, _animate, await file.read(), await original.read() if original else None)
+    return await run_codec(request, _animate, await read_upload(file), await read_upload(original) if original else None)
 
 
 def _animate(_cancelled, raw, original):
@@ -981,6 +657,7 @@ def _animate(_cancelled, raw, original):
     os.close(fd)
     out_path = None
     try:
+        pbc3_decoder.inspect(raw)
         out_path = animate_pbc3(
             bytes(raw), output_path=base, fps=3,
             separated_channels=True, show_errors=orig_img is not None,
@@ -1009,14 +686,17 @@ BOOT_ID = f"{time.time():.3f}"
 @app.on_event("startup")
 def _startup():
     print("[startup] warming production PBC3 paths...", flush=True)
-    preload_numba(os.path.join(_HERE, "patch_policy.npz"))
+    preload_numba()
+    # Warm the actual learned policy and entropy/resize paths, not just search kernels.
+    sample = Image.fromarray(np.random.default_rng(2003).integers(0, 256, (96, 96, 3), dtype=np.uint8))
+    PBC3.decompress(PBC3.compress(sample, PBC3Config.high_quality(learned_filler_model_path=os.path.join(_HERE, "patch_policy.npz"), compute_final_mse=False)).data)
     print("[startup] done.", flush=True)
     print(f"[startup] BOOT_ID={BOOT_ID}", flush=True)
 
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "boot_id": BOOT_ID}
+    return {"ok": True, "boot_id": BOOT_ID, "version": "3.1", "codec_revision": PBC3.CODEC_REVISION, "stream_version": PBC3.VERSION}
 
 
 @app.head("/")
@@ -1034,12 +714,6 @@ def head_healthz():
     return PlainTextResponse("")
 
 
-@app.post("/api/sweeps/run/reset_status")
-def reset_sweep_status():
-    pbc3_sweep.reset_status()
-    return pbc3_sweep.status()
-
-
 class RevalidatedStaticFiles(StaticFiles):
     async def get_response(self, path, scope):
         response = await super().get_response(path, scope)
@@ -1047,7 +721,6 @@ class RevalidatedStaticFiles(StaticFiles):
             response.headers["Cache-Control"] = "no-cache"
         return response
 
-train_api.register(app)
 static_files = RevalidatedStaticFiles(directory="static", html=True)
 gzip_static = GZipMiddleware(static_files, minimum_size=1024, compresslevel=5)
 

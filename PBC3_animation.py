@@ -339,7 +339,7 @@ def animate_pbc3(
                 target = _working_target(original_image, color_space, warm_w, warm_h)
         previous_bytes = current_bytes
 
-        channel, x, y, pw, ph, cell_size, values, bitcount = PBC3._read_patch(br, channel_bits, positive_bias)
+        channel, x, y, pw, ph, cell_size, values, bitcount = PBC3._read_patch(br, channel_bits, positive_bias, version)
         current_bytes = br.i
         current_kb = current_bytes / 1024
         delta_kb = (current_bytes - previous_bytes) / 1024

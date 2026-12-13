@@ -1,315 +1,107 @@
 "use strict";
 
-/* ============================================================
-   SAMPLE IMAGES  ──  swap these for your own files in static/samples/
-   The teaser cycles these first, then pulls random photos from Lorem
-   Picsum (picsum.photos → Unsplash-sourced, keyless, CORS-enabled).
-   Set USE_REMOTE=false to only ever loop your local samples.
-   Anything that fails to load/CORS falls back to a procedural pattern.
-============================================================ */
-const SAMPLES = [
-  "/samples/1.jpg",
-  "/samples/2.jpg",
-  "/samples/3.jpg",
-  "/samples/4.jpg",
-];
-const USE_REMOTE = true;
-// const remoteURL = () => `https://picsum.photos/seed/${Math.floor(Math.random() * 1e9)}/${CANVAS}/${CANVAS}`;
-const remoteURL = () => `/api/random_photo?seed=${Math.floor(Math.random() * 1e9)}`;
-
-/* ============================================================
-   LANDING ROSTER ANIMATION
-============================================================ */
-const CANVAS = 256;                 // internal canvas resolution
-const RADIUS = 50;                  // click brush radius
-const GLOBAL_START = 128;           // global auto strokes: 128x128 …
-const GLOBAL_END = 4;               // … down to 4x4
-const GLOBAL_T = 2.5;               // … over 2.5s (then stays at GLOBAL_END)
-const CLICK_END = 2;                // size clicks shrink down to
-const CLICK_T = 2;                  // … over 2 seconds
-const STROKES_PER_FRAME = 18;
-const CYCLE_MS = 5000;
-const N = 5;                        // pairs in the ring (3 visible)
-const BG = [22, 22, 24];            // canvas seed color (#161618)
-
+/* Replay real, cached High Quality bitstreams. The server produces one frame per patch. */
 const SLOTS = [
-  { y: 0,    op: 1,  scale: 1,   z: 3 }, // r0  mid  · active (on top)
-  { y: 185,  op: .5, scale: .92, z: 2 }, // r1  bottom · next
-  { y: 380,  op: 0,  scale: .85, z: 1 }, // r2  hidden below (entering)
-  { y: -380, op: 0,  scale: .85, z: 1 }, // r3  hidden above (exiting)
-  { y: -185, op: .5, scale: .92, z: 2 }, // r4  top · prev
+  {y:0,op:1,scale:1,z:3}, {y:185,op:.5,scale:.92,z:2}, {y:380,op:0,scale:.85,z:1},
+  {y:-380,op:0,scale:.85,z:1}, {y:-185,op:.5,scale:.92,z:2}
 ];
-
-let pairs = [], offset = 0, activePair = null, activeStart = 0, pressStart = 0, srcCursor = 0;
-let firstCycle = true;              // hide the "previously seen" top slot until a real one rotates up
-let landingActive = true;           // only run the teaser while the landing is on screen
-let actualAlgo = false;             // landing demo runs the real PBC algorithm (streamed) when true
-let streamAbort = null;             // aborts the in-flight stream when rotating / toggling / leaving
-let mouse = { down: false, x: 0, y: 0, target: null, startSize: GLOBAL_START };
+const pairs = [], demoCache = new Map();
+let offset = 0, cursor = 0, firstCycle = true, landingActive = true, demoTimer, demoGeneration = 0;
 const cycleFill = document.getElementById("cycle-fill");
-
-const isLive = () => landingActive && !document.hidden;
-
-// Exponential (fast-then-slow) interpolation from s0 to s1 over T seconds.
-const expSize = (s0, s1, t, T) => Math.max(1, Math.round(s0 * Math.pow(s1 / s0, Math.min(t, T) / T)));
-const globalSizeNow = () => expSize(GLOBAL_START, GLOBAL_END, (performance.now() - activeStart) / 1000, GLOBAL_T);
-
-function resetBuf(p) {
-  for (let i = 0; i < p.buf.length; i += 3) { p.buf[i] = BG[0]; p.buf[i + 1] = BG[1]; p.buf[i + 2] = BG[2]; }
-}
-
-function clearCanvas(p) {
-  p.ctx.fillStyle = "#161618";
-  p.ctx.fillRect(0, 0, CANVAS, CANVAS);
-}
-
-function makePair() {
-  const el = document.createElement("div");
-  el.className = "pair";
-  el.innerHTML = `
-    <div class="cell src-cell"><span class="tag">source</span><img></div>
-    <div class="cell canvas-cell"><span class="tag">canvas</span><canvas width="${CANVAS}" height="${CANVAS}"></canvas></div>`;
-  const cv = el.querySelector("canvas");
-  const ctx = cv.getContext("2d");
-  const p = { el, img: el.querySelector("img"), canvas: cv, ctx, srcData: null, buf: new Uint8ClampedArray(CANVAS * CANVAS * 3) };
-  clearCanvas(p);
-  resetBuf(p);
-  return p;
-}
-
-function proceduralFallback(p, seed) {
-  const off = document.createElement("canvas");
-  off.width = off.height = CANVAS;
-  const c = off.getContext("2d");
-  const g = c.createLinearGradient(0, 0, CANVAS, CANVAS);
-  const h = (seed * 67) % 360;
-  g.addColorStop(0, `hsl(${h},65%,55%)`);
-  g.addColorStop(.5, `hsl(${(h + 60) % 360},60%,40%)`);
-  g.addColorStop(1, `hsl(${(h + 160) % 360},70%,30%)`);
-  c.fillStyle = g;
-  c.fillRect(0, 0, CANVAS, CANVAS);
-  for (let i = 0; i < 18; i++) {
-    c.fillStyle = `hsla(${(h + i * 30) % 360},70%,${30 + (i % 5) * 10}%,.5)`;
-    c.beginPath();
-    c.arc(Math.random() * CANVAS, Math.random() * CANVAS, 20 + Math.random() * 70, 0, 7);
-    c.fill();
+const rosterNote = document.getElementById("roster-note");
+const liveLanding = () => landingActive && !document.hidden && !window.matchMedia("(max-width:860px)").matches;
+const role = p => ((pairs.indexOf(p)-offset)%5+5)%5;
+const activePair = () => pairs.find(p => role(p) === 0);
+function demoAsset(sample, kind) {
+  const key = sample + "/" + kind;
+  if (!demoCache.has(key)) {
+    const promise = fetch("/api/demo/"+key+"?revision=31v16").then(r => {
+      if (!r.ok) throw Error("Demo unavailable");
+      return r.blob();
+    }).catch(e => { demoCache.delete(key); throw e; });
+    demoCache.set(key,promise);
   }
-  p.img.src = off.toDataURL();
-  p.srcData = c.getImageData(0, 0, CANVAS, CANVAS).data;
-  if (actualAlgo && isLive() && p === activePair) startStream(p);
+  return demoCache.get(key);
 }
-
-function loadSource(p) {
-  const remote = USE_REMOTE && srcCursor >= N;
-  const sample = SAMPLES[srcCursor % SAMPLES.length];
-  const seed = srcCursor++;
-  clearCanvas(p);
-  resetBuf(p);
-  const im = new Image();
-  im.crossOrigin = "anonymous";
-  im.onload = () => {
-    try {
-      const off = document.createElement("canvas");
-      off.width = off.height = CANVAS;
-      const c = off.getContext("2d");
-      const s = Math.max(CANVAS / im.width, CANVAS / im.height);
-      const w = im.width * s, h = im.height * s;
-      c.drawImage(im, (CANVAS - w) / 2, (CANVAS - h) / 2, w, h);
-      p.srcData = c.getImageData(0, 0, CANVAS, CANVAS).data; // throws if CORS-tainted
-      p.img.src = off.toDataURL();
-      if (actualAlgo && isLive() && p === activePair) startStream(p);
-    } catch (e) {
-      proceduralFallback(p, seed); // CORS-tainted or decode issue
-    }
-  };
-  im.onerror = () => {
-    if (remote && im.src !== new URL(sample, location.href).href) im.src = sample;
-    else proceduralFallback(p, seed);
-  };
-  im.src = remote ? remoteURL() : sample;
+function setDemoImage(p, blob) {
+  if (p.url) URL.revokeObjectURL(p.url);
+  p.url = blob ? URL.createObjectURL(blob) : null;
+  if (p.url) p.rec.src = p.url;
+  else p.rec.removeAttribute("src");
 }
-
-function rOf(p) { return ((pairs.indexOf(p) - offset) % N + N) % N; }
-
+function assignSample(p) {
+  p.sample = cursor++ % 4 + 1;
+  p.src.src = "/samples/"+p.sample+".jpg";
+  setDemoImage(p,null);
+}
 function layoutAll() {
   pairs.forEach(p => {
-    const r = rOf(p), slot = SLOTS[r];
-    p.el.style.transform = `translate(-50%, calc(-50% + ${slot.y}px)) scale(${slot.scale})`;
-    p.el.style.opacity = (firstCycle && r === 4) ? 0 : slot.op;
-    p.el.style.zIndex = slot.z; // active stays above the faded prev/next tiles
-    p.el.classList.toggle("active", r === 0);
-    p.el.querySelector(".canvas-cell .tag").textContent = r === 0 ? "canvas · live" : "canvas";
+    const r = role(p), s = SLOTS[r];
+    p.el.style.transform = "translate(-50%, calc(-50% + "+s.y+"px)) scale("+s.scale+")";
+    p.el.style.opacity = firstCycle && r === 4 ? 0 : s.op;
+    p.el.style.zIndex = s.z;
+    p.el.classList.toggle("active",r===0);
+    p.tag.textContent = r===0 ? "canvas · live" : "canvas";
   });
 }
-
-function tick() {
-  if (!isLive()) return; // paused while off the landing page / off-tab
-  offset++;
-  firstCycle = false; // the pair now arriving at the top has actually been painted
-  const recycled = pairs.find(p => rOf(p) === 2);
-  recycled.el.classList.add("no-anim");
-  loadSource(recycled);
-  layoutAll();
-  requestAnimationFrame(() => requestAnimationFrame(() => recycled.el.classList.remove("no-anim")));
-  activePair = pairs.find(p => rOf(p) === 0);
-  activeStart = performance.now();
-  if (actualAlgo) startStream(activePair);
+function pauseRoster() {
+  ++demoGeneration;
+  clearTimeout(demoTimer);
+  cycleFill.style.transition = "none";
+  cycleFill.style.transform = "scaleX(0)";
 }
-
-/* ---- Real algorithm: stream PBC frames onto the active canvas ---- */
-async function startStream(p) {
-  if (!actualAlgo || !isLive() || !p || !p.img.src) return;
-  if (streamAbort) streamAbort.abort();
-  const ctrl = new AbortController();
-  streamAbort = ctrl;
-  clearCanvas(p);
+async function playRoster() {
+  pauseRoster();
+  if (!liveLanding()) return;
+  const gen = demoGeneration, p = activePair();
   try {
-    const blob = await (await fetch(p.img.src)).blob();
-    const fd = new FormData();
-    fd.append("image", blob, "src.png");
-    fd.append("downsample_initialize", "true");
-    const res = await fetch("/api/stream_compress", { method: "POST", body: fd, signal: ctrl.signal });
-    const reader = res.body.getReader();
-    const dec = new TextDecoder();
-    let buf = "";
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
-      let nl;
-      while ((nl = buf.indexOf("\n")) >= 0) {
-        const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
-        if (!line) continue;
-        let obj; try { obj = JSON.parse(line); } catch { continue; }
-        if (obj.image && !ctrl.signal.aborted) drawFrame(p, obj.image, ctrl);
-      }
-    }
-  } catch (e) { /* aborted or network error → ignore */ }
-}
-
-function drawFrame(p, dataurl, ctrl) {
-  const im = new Image();
-  im.onload = () => { if (!ctrl.signal.aborted) p.ctx.drawImage(im, 0, 0, CANVAS, CANVAS); };
-  im.src = dataurl;
-}
-
-function fillStroke(p, x, y, size) {
-  x = Math.max(0, Math.min(CANVAS - size, Math.round(x)));
-  y = Math.max(0, Math.min(CANVAS - size, Math.round(y)));
-  const src = p.srcData, buf = p.buf;
-  if (!src) return;
-
-  let sR = 0, sG = 0, sB = 0, sq = 0, before = 0;
-  for (let yy = y; yy < y + size; yy++) {
-    for (let xx = x; xx < x + size; xx++) {
-      const si = (yy * CANVAS + xx) * 4, bi = (yy * CANVAS + xx) * 3;
-      const r = src[si], g = src[si + 1], b = src[si + 2];
-      const cr = buf[bi], cg = buf[bi + 1], cb = buf[bi + 2];
-      sR += r; sG += g; sB += b;
-      sq += r * r + g * g + b * b;
-      before += (r - cr) * (r - cr) + (g - cg) * (g - cg) + (b - cb) * (b - cb);
-    }
+    const animation = await demoAsset(p.sample,"animation");
+    const still = await demoAsset(p.sample,"final");
+    if (gen!==demoGeneration || !liveLanding()) return;
+    setDemoImage(p,animation);
+    await p.rec.decode().catch(()=>{});
+    if (gen!==demoGeneration || !liveLanding()) return;
+    rosterNote.textContent = "The real algorithm works faster than this, this is just a visual demonstration";
+    cycleFill.style.transition="none";
+    cycleFill.style.transform="scaleX(1)";
+    void cycleFill.offsetWidth;
+    cycleFill.style.transition="transform 5s linear";
+    cycleFill.style.transform="scaleX(0)";
+    demoTimer=setTimeout(()=>{
+      if(gen!==demoGeneration || !liveLanding())return;
+      setDemoImage(p,still);
+      offset++;
+      firstCycle=false;
+      const recycled=pairs.find(x=>role(x)===2);
+      recycled.el.classList.add("no-anim");
+      assignSample(recycled);
+      layoutAll();
+      requestAnimationFrame(()=>recycled.el.classList.remove("no-anim"));
+      playRoster();
+    },5000);
+    const next = pairs.find(x=>role(x)===1);
+    demoAsset(next.sample,"animation").catch(()=>{});
+  } catch(e) {
+    if(gen!==demoGeneration || !liveLanding())return;
+    rosterNote.textContent="Preparing the actual compression preview…";
+    demoTimer=setTimeout(playRoster,2500);
   }
-  const n = size * size;
-  // error after filling with the area average == variance of the source area
-  const after = sq - (sR * sR + sG * sG + sB * sB) / n;
-  if (after >= before) return; // would not improve → skip
-
-  const mr = Math.round(sR / n), mg = Math.round(sG / n), mb = Math.round(sB / n);
-  for (let yy = y; yy < y + size; yy++) {
-    for (let xx = x; xx < x + size; xx++) {
-      const bi = (yy * CANVAS + xx) * 3;
-      buf[bi] = mr; buf[bi + 1] = mg; buf[bi + 2] = mb;
-    }
-  }
-  p.ctx.fillStyle = `rgb(${mr},${mg},${mb})`;
-  p.ctx.fillRect(x, y, size, size);
 }
-
-function paintLoop() {
-  const p = activePair;
-  const live = isLive();
-  if (live && !actualAlgo && p && p.srcData) {
-    const clicking = mouse.down && mouse.target === p;
-    if (clicking) {
-      const size = expSize(mouse.startSize, CLICK_END, (performance.now() - pressStart) / 1000, CLICK_T);
-      for (let i = 0; i < STROKES_PER_FRAME * 2; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const d = Math.random() * Math.max(0, RADIUS - size);
-        fillStroke(p, mouse.x + Math.cos(a) * d - size / 2, mouse.y + Math.sin(a) * d - size / 2, size);
-      }
-    } else {
-      const size = globalSizeNow();
-      for (let i = 0; i < STROKES_PER_FRAME; i++) {
-        fillStroke(p, Math.random() * (CANVAS - size), Math.random() * (CANVAS - size), size);
-      }
-    }
-  }
-  if (cycleFill && live) {
-    const rem = Math.max(0, 1 - (performance.now() - activeStart) / CYCLE_MS);
-    cycleFill.style.transform = `scaleX(${rem})`;
-  }
-  requestAnimationFrame(paintLoop);
-}
-
 function initRoster() {
-  const roster = document.getElementById("roster");
-  for (let i = 0; i < N; i++) {
-    const p = makePair();
-    pairs.push(p);
-    roster.appendChild(p.el);
-    loadSource(p);
+  const roster=document.getElementById("roster");
+  for(let i=0;i<5;i++){
+    const el=document.createElement("div");
+    el.className="pair no-anim";
+    el.innerHTML='<div class="cell"><img alt=""><span class="tag">source</span></div><div class="cell canvas-cell"><img alt=""><span class="tag">canvas</span></div>';
+    const [src,rec]=el.querySelectorAll("img");
+    const p={el,src,rec,tag:el.querySelector(".canvas-cell .tag")};
+    pairs.push(p);assignSample(p);roster.append(el);
   }
   layoutAll();
-  activePair = pairs.find(p => rOf(p) === 0);
-  activeStart = performance.now();
-
-  roster.addEventListener("mousedown", e => {
-    if (actualAlgo) return; // no click-painting in real-algorithm mode
-    const cv = e.target.closest(".canvas-cell canvas");
-    if (!cv) return;
-    const p = pairs.find(x => x.canvas === cv);
-    if (p !== activePair) return;
-    mouse.down = true; mouse.target = p; pressStart = performance.now();
-    mouse.startSize = Math.min(globalSizeNow(), RADIUS);
-    moveMouse(e, cv);
-  });
-  roster.addEventListener("mousemove", e => {
-    if (mouse.down && mouse.target) moveMouse(e, mouse.target.canvas);
-  });
-  window.addEventListener("mouseup", () => { mouse.down = false; });
-
-  const useReal = document.getElementById("use-real");
-  const landingRight = document.getElementById("landing-right");
-  useReal.addEventListener("change", () => {
-    actualAlgo = useReal.checked;
-    landingRight.classList.toggle("use-real", actualAlgo);
-    if (actualAlgo) {
-      startStream(activePair);
-    } else {
-      if (streamAbort) streamAbort.abort();
-      if (activePair) { clearCanvas(activePair); resetBuf(activePair); } // resume simulation cleanly
-    }
-  });
-
-  // Pause everything (paint, rotation, streaming) when the tab is hidden.
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      if (streamAbort) streamAbort.abort();
-    } else if (landingActive) {
-      activeStart = performance.now();
-      if (actualAlgo) startStream(activePair);
-    }
-  });
-
-  setInterval(tick, CYCLE_MS);
-  requestAnimationFrame(paintLoop);
-}
-
-function moveMouse(e, cv) {
-  const rect = cv.getBoundingClientRect();
-  mouse.x = (e.clientX - rect.left) / rect.width * CANVAS;
-  mouse.y = (e.clientY - rect.top) / rect.height * CANVAS;
+  requestAnimationFrame(()=>pairs.forEach(p=>p.el.classList.remove("no-anim")));
+  document.addEventListener("visibilitychange",()=>document.hidden?pauseRoster():playRoster());
+  window.matchMedia("(max-width:860px)").addEventListener("change",playRoster);
+  playRoster();
 }
 
 /* ============================================================
@@ -337,23 +129,32 @@ function enterApp() {
   document.getElementById("landing").hidden = true;
   document.getElementById("app").hidden = false;
   landingActive = false;
-  if (streamAbort) streamAbort.abort();
+  pauseRoster();
   gotoView("compress");
 }
 function exitToLanding() {
   document.getElementById("app").hidden = true;
+  document.getElementById("sweep-lab").hidden = true;
   document.getElementById("landing").hidden = false;
   landingActive = true;
-  activeStart = performance.now();   // resume the active pair's size curve
-  if (actualAlgo) startStream(activePair);
+  playRoster();
 }
-
 document.getElementById("enter-btn").addEventListener("click", enterApp);
 document.getElementById("back-home").addEventListener("click", exitToLanding);
-document.querySelectorAll(".nav-item").forEach(n => n.addEventListener("click", () => gotoView(n.dataset.view)));
+document.getElementById("enter-sweep").addEventListener("click",()=>{
+  document.getElementById("landing").hidden=true;
+  document.getElementById("sweep-lab").hidden=false;
+  landingActive=false;pauseRoster();
+  window.BenchmarkPage.show("database");
+});
+document.getElementById("sweep-back").addEventListener("click",()=>{
+  window.BenchmarkPage.hide();
+  exitToLanding();
+});
+document.querySelectorAll("#app .nav-item").forEach(n => n.addEventListener("click", () => gotoView(n.dataset.view)));
 
 function gotoView(v) {
-  document.querySelectorAll(".nav-item").forEach(x => x.classList.toggle("active", x.dataset.view === v));
+  document.querySelectorAll("#app .nav-item").forEach(x => x.classList.toggle("active", x.dataset.view === v));
   document.getElementById("view-compress").hidden = v !== "compress";
   document.getElementById("view-decode").hidden = v !== "decode";
   document.getElementById("view-registry").hidden = v !== "registry";
@@ -417,22 +218,13 @@ const PARAMS = [
 
   // ---- Palette & bit allocation (Manual) ----
   { id: "patch_palette_bitcount", label: "Patch palette bitcount", group: "Palette & bits", modes: ["Manual"], type: "slider", min: 1, max: 9, step: 1, value: 2 },
-  { id: "patch_bitcount_mode", label: "Patch bitcount mode", group: "Palette & bits", modes: ["Manual"], type: "select", options: ["constant", "dynamic"], value: "constant" },
-  { id: "dynamic_patch_bitcount_min", label: "Dynamic bitcount min", group: "Palette & bits", modes: ["Manual"], type: "slider", min: 1, max: 9, step: 1, value: 2 },
-  { id: "dynamic_patch_bitcount_max", label: "Dynamic bitcount max", group: "Palette & bits", modes: ["Manual"], type: "slider", min: 1, max: 9, step: 1, value: 3 },
-  { id: "palette_mode", label: "Palette mode", group: "Palette & bits", modes: ["Manual"], type: "select", options: ["generated", "explicit", "auto"], value: "generated" },
-  { id: "explicit_palette_max_bitcount", label: "Explicit palette max bitcount", group: "Palette & bits", modes: ["Manual"], type: "slider", min: 1, max: 9, step: 1, value: 3 },
-  { id: "palette_difference_threshold", label: "Palette diff threshold", group: "Palette & bits", modes: ["Manual"], type: "slider", min: 0, max: 255, step: 1, value: 0 },
-  { id: "palette_difference_threshold_mode", label: "Palette diff threshold mode", group: "Palette & bits", modes: ["Manual"], type: "select", options: ["constant", "linear"], value: "constant" },
   { id: "mask_size", label: "Mask size", group: "Palette & bits", modes: ["Manual"], type: "slider", min: 1, max: 1023, step: 1, value: 4 },
   { id: "positive_bias", label: "Positive bias", group: "Palette & bits", modes: ["Manual"], type: "check", value: true },
 
   // ---- Advanced (Manual) ----
   { id: "quality_target_mae", label: "Quality target MAE", hint: "0 = off (stop early once MAE drops below this)", group: "Advanced", modes: ["Manual"], type: "slider", min: 0, max: 50, step: 0.1, value: 0, full: true },
-  { id: "use_lzma", label: "Use LZMA", group: "Advanced", modes: ["Manual"], type: "check", value: true },
+  { id: "use_lzma", label: "Use LZMA", group: "Advanced", modes: ["Manual"], type: "check", value: false },
   { id: "random_seed", label: "Random seed", group: "Advanced", modes: ["Manual"], type: "slider", min: 0, max: 1000000, step: 1, value: 2003 },
-  { id: "debug_mode", label: "Debug mode", group: "Advanced", modes: ["Manual"], type: "check", value: false },
-  { id: "debug_print", label: "Debug print", group: "Advanced", modes: ["Manual"], type: "check", value: false },
 ];
 
 const paramState = {};
@@ -453,7 +245,7 @@ function applyPreset(name) {
   const cfg = PRESET_VALUES[name];
   if (!cfg) return;
   PARAMS.forEach(p => {
-    if (p.id.startsWith("learned_filler") || !(p.id in cfg)) return;
+    if (!(p.id in cfg)) return;
     paramState[p.id] = (p.type === "check") ? !!cfg[p.id] : cfg[p.id];
     if (p.autoToggle) paramState[p.id + "__auto"] = (cfg[p.id] === p.autoToggle.value);
   });
@@ -461,8 +253,7 @@ function applyPreset(name) {
 function markCustom() {
   if (paramState.preset === "custom") return;
   paramState.preset = "custom";
-  const sel = paramsBody.querySelector('[data-pid="__preset"]');
-  if (sel) sel.value = "custom";
+  renderPresetButtons();
 }
 PARAMS.filter(p => p.autoToggle).forEach(p => paramState[p.id + "__auto"] = true);
 
@@ -480,19 +271,23 @@ document.querySelectorAll("#param-mode .seg-btn").forEach(b => b.addEventListene
   renderParams();
 }));
 
-function presetSelectHtml() {
-  const opts = paramMode === "Auto" ? AUTO_CONFIGS : [...AUTO_CONFIGS, { id: "custom", label: "Custom" }];
-  return `<div class="param-grid"><div class="param-group-title">Preset</div>
-      <div class="param full"><label>Configuration</label>
-        <select data-pid="__preset">${opts.map(c => `<option value="${c.id}" ${c.id === paramState.preset ? "selected" : ""}>${c.label}</option>`).join("")}</select>
-      </div></div>`;
+function renderPresetButtons() {
+  const root=document.getElementById("preset-buttons");
+  root.replaceChildren();
+  for(const p of AUTO_CONFIGS){
+    const b=document.createElement("button");
+    b.className="seg-btn"+(p.id===paramState.preset?" active":"");
+    b.textContent=p.label;
+    b.setAttribute("aria-pressed",String(p.id===paramState.preset));
+    b.onclick=()=>{applyPreset(p.id);renderParams();};
+    root.append(b);
+  }
 }
 
 function renderParams() {
   const items = PARAMS.filter(p => p.modes.includes(paramMode));
-  let html = presetSelectHtml();
-  if (paramMode === "Auto")
-    html += `<p class="card-date">Auto — pick a preset; structural parameters are derived from the image. The neural network filler and its quality dial still apply.</p>`;
+  renderPresetButtons();
+  let html = "";
   let group = null;
   html += `<div class="param-grid">`;
   items.forEach(p => {
@@ -504,12 +299,6 @@ function renderParams() {
     html += `<p class="card-date" style="opacity:.7;margin-top:.6rem">Changing a parameter switches the preset to “Custom”; pick a preset to reset all parameters.</p>`;
   paramsBody.innerHTML = html;
 
-  paramsBody.querySelector('[data-pid="__preset"]').addEventListener("change", e => {
-    if (e.target.value === "custom") { paramState.preset = "custom"; return; }
-    applyPreset(e.target.value);
-    renderParams();
-  });
-
   paramsBody.querySelectorAll("[data-pid]").forEach(el => {
     if (el.dataset.pid === "__preset") return;
     el.addEventListener("input", () => {
@@ -517,7 +306,7 @@ function renderParams() {
       paramState[id] = el.type === "checkbox" ? el.checked : el.value;
       if (el.type === "range" || el.type === "number")
         paramsBody.querySelectorAll(`[data-pid="${id}"]`).forEach(o => { if (o !== el) o.value = el.value; });
-      if (!id.startsWith("learned_filler")) markCustom();
+      markCustom();
     });
   });
 
@@ -547,28 +336,6 @@ function control(p) {
         <input type="number" class="num" data-pid="${p.id}" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}">
         ${p.autoToggle ? `<label class="check-inline"><input type="checkbox" data-auto="${p.id}"> ${p.autoToggle.label || "auto"}</label>` : ""}
       </div></div>`;
-}
-
-/* ---- Sweep Analyzer "Load into Demo" hook -------------------------------
-   The analyzer still emits PBC2.4-style param dumps; PBC3 sweep integration
-   is pending. For now this parses the dump and applies any key that matches a
-   current parameter id, switching to Manual without erroring on the rest. */
-function parseOptuna(text) {
-  const out = {};
-  text.trim().split(/\r?\n/).forEach(line => {
-    const m = line.trim().match(/^([A-Za-z_]+)[\s:=]+(.+)$/);
-    if (m) out[m[1]] = m[2].trim();
-  });
-  return out;
-}
-async function applyOptuna(text) {
-  const p = parseOptuna(text);
-  if (!Object.keys(p).length) { toast("Couldn't parse anything"); return; }
-  for (const [k, v] of Object.entries(p)) if (k in paramState) paramState[k] = v;
-  paramMode = "Manual";
-  document.querySelectorAll("#param-mode .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.mode === "Manual"));
-  renderParams();
-  toast("Loaded config");
 }
 
 renderParams();
@@ -852,11 +619,13 @@ const registry = [];
 const grid = document.getElementById("registry-grid");
 
 function addToRegistry(d) {
-  d.id = Date.now();
+  d.id = globalThis.crypto?.randomUUID?.() || String(Date.now())+"-"+Math.random().toString(36).slice(2);
   d.date = new Date().toLocaleString();
+  if (!viewer.hidden && viewIndex>=0) viewIndex++;
   registry.unshift(d);
   document.getElementById("reg-count").textContent = registry.length;
-  renderRegistry();
+  document.getElementById("registry-empty").hidden=true;
+  grid.prepend(card(d));
 }
 
 function renderRegistry() {
@@ -877,19 +646,20 @@ const PBC_COLOR = "#ff3b41";
 function card(d) {
   const el = document.createElement("div");
   el.className = "card";
+  el.dataset.resultId = d.id;
   const stats = d.decoded ? `
         <div class="stat"><span class="k">Dimensions</span><span class="v">${d.width}×${d.height}px</span></div>
         <div class="stat"><span class="k">Decoded</span><span class="v">${d.original_raw_kb} KB</span></div>
         <div class="stat"><span class="k">File (.pbc)</span><span class="v hl">${d.compressed_kb} KB</span></div>
         <div class="stat"><span class="k">Rate</span><span class="v hl">${d.compression_rate}× · ${d.compression_percent}%</span></div>
-        <div class="stat"><span class="k">Decode time</span><span class="v">${d.time_seconds}s</span></div>`
+        <div class="stat"><span class="k">Decode time</span><span class="v">${Number(d.time_seconds).toFixed(3)}s</span></div>`
     : `
         <div class="stat"><span class="k">Dimensions</span><span class="v">${d.width}×${d.height}px</span></div>
         <div class="stat"><span class="k">Original</span><span class="v">${d.original_raw_kb} KB</span></div>
         <div class="stat"><span class="k">Compressed</span><span class="v hl">${d.compressed_kb} KB</span></div>
         <div class="stat"><span class="k">Rate</span><span class="v hl">${d.compression_rate}× · ${d.compression_percent}%</span></div>
-        <div class="stat"><span class="k">MSE</span><span class="v">${d.mse}</span></div>
-        <div class="stat"><span class="k">Time</span><span class="v">${d.time_seconds}s</span></div>`;
+        <div class="stat"><span class="k">MSE</span><span class="v">${Number(d.mse).toFixed(2)}</span></div>
+        <div class="stat"><span class="k">Time</span><span class="v">${Number(d.time_seconds).toFixed(3)}s</span></div>`;
   const badge = d.decoded
     ? `<span class="fs-btn" style="left:8px;right:auto;width:auto;padding:0 8px;opacity:1;color:var(--red);font-size:9px;letter-spacing:.12em;text-transform:uppercase;cursor:default">decoded</span>`
     : "";
@@ -946,21 +716,25 @@ function card(d) {
   const cmpA = el.querySelector('[data-act="cmp-avif"]');
   const cmpW = el.querySelector('[data-act="cmp-webp"]');
   const cmpX = el.querySelector('[data-act="cmp-jxl"]');
-  if (cmpJ) cmpJ.onclick = () => compareCodec(d, "jpeg", cmpJ);
-  if (cmpP) cmpP.onclick = () => compareCodec(d, "jp2", cmpP);
-  if (cmpA) cmpA.onclick = () => compareCodec(d, "avif", cmpA);
-  if (cmpW) cmpW.onclick = () => compareCodec(d, "webp", cmpW);
-  if (cmpX) cmpX.onclick = () => compareCodec(d, "jxl", cmpX);
+  if (cmpJ) {cmpJ.disabled=!!d.jpeg_busy;cmpJ.onclick = () => compareCodec(d, "jpeg", cmpJ);}
+  if (cmpP) {cmpP.disabled=!!d.jp2_busy;cmpP.onclick = () => compareCodec(d, "jp2", cmpP);}
+  if (cmpA) {cmpA.disabled=!!d.avif_busy;cmpA.onclick = () => compareCodec(d, "avif", cmpA);}
+  if (cmpW) {cmpW.disabled=!!d.webp_busy;cmpW.onclick = () => compareCodec(d, "webp", cmpW);}
+  if (cmpX) {cmpX.disabled=!!d.jxl_busy;cmpX.onclick = () => compareCodec(d, "jxl", cmpX);}
   const animBtn = el.querySelector('[data-act="anim"]');
   if (animBtn) animBtn.onclick = () => createAnimation(d, animBtn);
   el.querySelector('[data-act="delete"]').onclick = () => {
     if (registry[viewIndex] === d) closeViewer();
-    for (const url of [d.reconstructed_image, d.full_image, d.original_image, d.animation_url]) {
+    d.deleted = true;
+    for (const url of [d.reconstructed_image, d.full_image, d.original_image, d.animation_url, ...Object.keys(CODEC_LABEL).map(k=>d[k+"_image"])]) {
       if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
     }
-    registry.splice(registry.indexOf(d), 1);
+    const removed=registry.indexOf(d);
+    registry.splice(removed, 1);
+    if (viewIndex>removed) viewIndex--;
     document.getElementById("reg-count").textContent = registry.length;
-    renderRegistry();
+    el.remove();
+    document.getElementById("registry-empty").hidden=registry.length>0;
   };
   return el;
 }
@@ -969,62 +743,36 @@ function card(d) {
 // it as a "Hold for …" / side-by-side option in the fullscreen viewer. Once generated the
 // codec is cached on the entry, so the chip is removed and a repeat click is impossible.
 async function compareCodec(d, codec, btn) {
-  if (!d.original_image || d[codec + "_image"]) return;
-  const label = CODEC_LABEL[codec] || codec.toUpperCase();
-  btn.disabled = true;
-  btn.textContent = label + "…";
-  const job = createJob(`${label} match`);
-  setJobState(job, "run", `${label} matching…`);
-  setJobMeta(job, "starting…");
+  if (!d.original_image || d[codec+"_image"] || d[codec+"_busy"]) return;
+  d[codec+"_busy"]=true;
+  const label=CODEC_LABEL[codec];
+  btn.disabled=true;btn.textContent=label+"…";
+  const job=createJob(label+" match");
+  setJobState(job,"run",label+" matching…");
   try {
-    const blob = await (await fetch(d.original_image)).blob();
-    const target = (d.compressed_kb * 1024 * 8) / (d.width * d.height);
-    const fd = new FormData();
-    fd.append("image", blob, "original.png");
-    fd.append("codec", codec);
-    fd.append("target_bpp", target);
-    const res = await fetch("/api/match_codec", { method: "POST", body: fd });
-    if (!res.ok) throw new Error(await res.text());
-    const reader = res.body.getReader();
-    const dec = new TextDecoder();
-    let buf = "", done = null;
-    while (true) {
-      const { value, done: rd } = await reader.read();
-      if (rd) break;
-      buf += dec.decode(value, { stream: true });
-      let nl;
-      while ((nl = buf.indexOf("\n")) >= 0) {
-        const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
-        if (!line) continue;
-        const o = JSON.parse(line);
-        if (o.done) done = o;
-        else if (o.error) throw new Error(o.error);
-        else if (o.q !== undefined) {
-          setJobState(job, "run", `${label} q${o.q}`);
-          setJobMeta(job, `bpp ${o.bpp.toFixed(4)} · target ${target.toFixed(4)}`);
-        }
-      }
-    }
-    if (!done) throw new Error("no result");
-    d[codec + "_image"] = done.image;
-    d[codec + "_bpp"] = done.bpp;
-    d[codec + "_q"] = done.q;
-    d[codec + "_mse"] = done.mse;
-    d[codec + "_size_kb"] = done.size_kb;
-    setJobState(job, "done", `${label} q${done.q}`);
-    setJobMeta(job, `${done.size_kb} KB · ${done.bpp.toFixed(4)} bpp · MSE ${done.mse}`);
-    renderRegistry();
-    if (!viewer.hidden && registry[viewIndex] === d) renderViewer();
-  } catch (e) {
-    setJobState(job, "error", `${label} failed`);
-    setJobMeta(job, "see console");
-    toast(`${label} comparison failed`);
+    const fd=new FormData();
+    fd.append("image",await (await fetch(d.original_image)).blob(),"original");
+    fd.append("pbc",d.pbcBlob,"image.pbc");
+    fd.append("codec",codec);
+    fd.append("target_bpp",d.pbcBlob.size*8/(d.width*d.height));
+    const res=await fetch("/api/match_codec",{method:"POST",body:fd});
+    if(!res.ok)throw Error(await res.text());
+    const parts=await res.formData(), done=JSON.parse(parts.get("metadata"));
+    if(d.deleted)return;
+    d[codec+"_image"]=URL.createObjectURL(parts.get("preview"));
+    for(const k of ["bpp","q","mse","psnr","size_kb","compressed_bytes","encode_seconds","decode_seconds","target_gap","search_seconds"]) d[codec+"_"+k]=done[k];
+    if (!Number.isFinite(d.decode_seconds)) d.decode_seconds=done.pbc_decode_seconds;
+    d.mse=done.pbc_mse;d.psnr=done.pbc_psnr;
+    setJobState(job,"done",label+" q"+done.q);
+    setJobMeta(job,done.size_kb.toFixed(2)+" KB · MSE "+done.mse.toFixed(2)+" · match "+done.search_seconds.toFixed(2)+"s");
+    if(!viewer.hidden && registry[viewIndex]===d)renderViewer();
+  } catch(e) {
+    setJobState(job,"error",label+" failed");
+    setJobMeta(job,"see console");
+    toast(label+" comparison failed");
     console.error(e);
-    btn.disabled = false;
-    btn.textContent = label;
-  } finally {
-    finishJob(job);
-  }
+    btn.disabled=false;btn.textContent=label;
+  } finally {d[codec+"_busy"]=false;if(!d.deleted)grid.querySelector('[data-result-id="'+d.id+'"]')?.replaceWith(card(d));finishJob(job);}
 }
 
 /* ============================================================
@@ -1136,7 +884,10 @@ const prevBtn = document.getElementById("viewer-prev");
 const nextBtn = document.getElementById("viewer-next");
 const capEl = document.getElementById("viewer-caption");
 let viewIndex = -1;
-let sideBySide = false;
+let sideBySide = false, fullComparison = false, comparisonMetric="mse";
+const fullComparisonBtn=document.getElementById("full-comparison");
+const dashboard=document.getElementById("comparison-dashboard");
+fullComparisonBtn.onclick=()=>{fullComparison=!fullComparison;renderViewer();};
 let activeCompare = null;            // side-by-side selected comparison key
 let viewerDownTarget = null;         // where the last pointerdown started (backdrop-close guard)
 
@@ -1147,18 +898,29 @@ viewer.addEventListener("pointerdown", e => { viewerDownTarget = e.target; });
 viewer.addEventListener("click", e => { if (e.target === viewer && viewerDownTarget === viewer) closeViewer(); });
 prevBtn.addEventListener("click", () => step(-1));
 nextBtn.addEventListener("click", () => step(1));
-sbsToggle.addEventListener("change", () => { sideBySide = sbsToggle.checked; activeCompare = null; renderViewer(); });
+sbsToggle.addEventListener("change", () => { sideBySide = sbsToggle.checked; activeCompare = null; fullComparison=false; renderViewer(); });
 window.addEventListener("keydown", e => {
   if (viewer.hidden) return;
   if (e.key === "Escape") closeViewer();
   else if (e.key === "ArrowLeft") step(-1);
   else if (e.key === "ArrowRight") step(1);
 });
-window.addEventListener("resize", () => { if (!viewer.hidden) renderViewer(); });
+let resizeFrame;
+window.addEventListener("resize", () => {
+  if(viewer.hidden||fullComparison||!sideBySide||!activeCompare)return;
+  cancelAnimationFrame(resizeFrame);
+  resizeFrame=requestAnimationFrame(()=>{
+    const d=registry[viewIndex];if(!d)return;
+    const row=Math.min(.47*innerWidth/d.width,.72*innerHeight/d.height);
+    const col=Math.min(.90*innerWidth/d.width,.35*innerHeight/d.height);
+    if(!viewerStage.classList.contains(col>row?"col":"row"))renderViewer();
+  });
+});
 
 function openViewer(d) {
   viewIndex = registry.indexOf(d);
   activeCompare = null;
+  fullComparison=false;
   viewer.hidden = false;
   renderViewer();
   loadViewerImage(d);
@@ -1179,7 +941,7 @@ function loadViewerImage(d) {
 function closeViewer() { viewer.hidden = true; viewerCamera.reset(); }
 function step(dir) {
   const i = viewIndex + dir;
-  if (i >= 0 && i < registry.length) { viewerCamera.reset(); viewIndex = i; activeCompare = null; renderViewer(); loadViewerImage(registry[i]); }
+  if (i >= 0 && i < registry.length) { viewerCamera.reset(); viewIndex = i; activeCompare = null; fullComparison=false; renderViewer(); loadViewerImage(registry[i]); }
 }
 
 function compareSrcOf(d, kind) {
@@ -1192,26 +954,59 @@ function compareSrcOf(d, kind) {
 }
 
 function viewerCaption(d) {
-  if (d.decoded) return `Decoded in ${d.time_seconds}s  |  ${d.compression_rate}× compression`;
-  return `Compressed ${d.compression_rate}× in ${d.time_seconds}s  |  MSE: ${d.mse}`;
+  if (d.decoded) return `Decoded in ${Number(d.time_seconds).toFixed(3)}s  |  ${d.compression_rate}× compression`;
+  return `Compressed ${d.compression_rate}× in ${Number(d.time_seconds).toFixed(3)}s  |  MSE: ${Number(d.mse).toFixed(2)}`;
 }
 
 // Two-line, colored comparison summary (size + MSE only; no composite quality).
 // Reusable pieces of the comparison summary (size + MSE only).
 function codecCompareParts(d, codec) {
-  const label = CODEC_LABEL[codec] || codec.toUpperCase();
-  const cc = CODEC_COLOR[codec];
-  const fmtSize = d[codec + "_size_kb"], fmtMse = d[codec + "_mse"], q = d[codec + "_q"];
-  const pct = (a, b) => Math.abs((a - b) / (b || 1e-9) * 100).toFixed(0);
-  const red = s => `<span style="color:${PBC_COLOR};font-weight:600">${s}</span>`;
-  const csp = s => `<span style="color:${cc};font-weight:600">${s}</span>`;
+  const label=CODEC_LABEL[codec], color=CODEC_COLOR[codec], q=d[codec+"_q"];
+  const fmtSize=d[codec+"_compressed_bytes"]/1024, fmtMse=d[codec+"_mse"];
+  const ratio=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&b>0?(a/b).toFixed(2)+"x":"—";
+  const pbc=s=>'<span style="color:'+PBC_COLOR+';font-weight:600">'+s+'</span>';
+  const cc=s=>'<span style="color:'+color+';font-weight:600">'+s+'</span>';
+  const sizeRatio=ratio(d[codec+"_compressed_bytes"],d.pbcBlob.size), mseRatio=ratio(fmtMse,d.mse);
+  const gap=d[codec+"_target_gap"];
   return {
-    pbcStat: `${red("PBC")}: ${d.compressed_kb} KB · ${d.mse} MSE`,
-    codecStat: `${csp(label)}: ${fmtSize} KB · ${fmtMse} MSE`,
-    sentence: `${csp(label + " (q=" + q + ")")} compressed this image with `
-      + `${red((fmtSize / d.compressed_kb).toFixed(1) + "x")} the file size and `
-      + `${red((fmtMse / d.mse).toFixed(1) + "x")} the information loss.`,
+    pbcStat:pbc("PBC")+": "+(d.pbcBlob.size/1024).toFixed(2)+" KB · "+d.mse.toFixed(2)+" MSE",
+    codecStat:cc(label)+": "+fmtSize.toFixed(2)+" KB · "+fmtMse.toFixed(2)+" MSE",
+    sentence:cc(label+" (q="+q+")")+" compressed this image with "+pbc(sizeRatio)+" the file size and "+pbc(mseRatio)+" the MSE.<br>It encoded in "+pbc(ratio(d[codec+"_encode_seconds"],d.encode_seconds))+" the time and decoded in "+pbc(ratio(d[codec+"_decode_seconds"],d.decode_seconds))+"."+
+      (Math.abs(gap)>.05?' <small class="match-gap">Closest tested bitrate ('+(gap*100).toFixed(0)+'% from target)</small>':"")
   };
+}
+
+function renderComparisonDashboard(d) {
+  const rows=[{name:"PBC",color:PBC_COLOR,mse:d.mse,psnr:d.psnr,bpp:d.bpp,encode_seconds:d.encode_seconds,decode_seconds:d.decode_seconds}];
+  for(const k of ["jpeg","jp2","webp","jxl","avif"]){
+    if(!d[k+"_image"])continue;
+    const r={name:CODEC_LABEL[k],color:CODEC_COLOR[k]};
+    for(const key of ["mse","psnr","bpp","encode_seconds","decode_seconds"])r[key]=d[k+"_"+key];
+    rows.push(r);
+  }
+  const quality=comparisonMetric==="psnr"?["Quality (PSNR)","psnr",v=>v.toFixed(2)+" dB","Higher is better"]:["Quality (MSE)","mse",v=>v.toFixed(2),"Lower is better"];
+  const metrics=[quality,["Bitrate","bpp",v=>v.toFixed(5)+" bpp","Lower is better"],["Encode time","encode_seconds",v=>(v*1000).toFixed(1)+" ms","Lower is better"],["Decode time","decode_seconds",v=>(v*1000).toFixed(1)+" ms","Lower is better"]];
+  dashboard.replaceChildren();
+  const header=document.createElement("div");header.className="comparison-title";header.innerHTML='<h2>Full comparison</h2><p>Actual file sizes and codec timings · RGB quality at source resolution</p>';
+  const toggle=document.createElement("button");toggle.className="hold-btn";toggle.textContent=comparisonMetric==="mse"?"Show PSNR":"Show MSE";toggle.onclick=()=>{comparisonMetric=comparisonMetric==="mse"?"psnr":"mse";renderComparisonDashboard(d);};header.append(toggle);
+  dashboard.append(header);
+  const layout=document.createElement("div");layout.className="comparison-grid";dashboard.append(layout);
+  for(const [title,key,fmt,note] of metrics){
+    const el=document.createElement("section");el.className="comparison-panel";
+    const h=document.createElement("h3");h.textContent=title;el.append(h);
+    const desc=document.createElement("small");desc.textContent=note;el.append(desc);
+    const max=Math.max(1e-12,...rows.map(r=>Number.isFinite(r[key])?r[key]:0));
+    for(const r of rows){
+      const line=document.createElement("div");line.className="comparison-bar-row";
+      const label=document.createElement("span");label.textContent=r.name;
+      const track=document.createElement("div");track.className="comparison-track";
+      const bar=document.createElement("div");bar.style.background=r.color;bar.style.width=(Number.isFinite(r[key])?r[key]/max*100:0)+"%";track.append(bar);
+      const value=document.createElement("span");value.textContent=Number.isFinite(r[key])?fmt(r[key]):"—";
+      if(key==="mse" && Number.isFinite(r.psnr)) value.title=r.psnr.toFixed(2)+" dB PSNR";
+      line.append(label,track,value);el.append(line);
+    }
+    layout.append(el);
+  }
 }
 
 // Hold mode: both lines stacked at the bottom (real <div> lines, not <br>).
@@ -1233,6 +1028,12 @@ function renderViewer() {
   const d = registry[viewIndex];
   if (!d) return;
 
+  const count=["jpeg","jp2","webp","jxl","avif"].filter(k=>d[k+"_image"]).length;
+  fullComparisonBtn.hidden=count<2;
+  if(count<2)fullComparison=false;
+  fullComparisonBtn.classList.toggle("holding",fullComparison);
+  viewerStage.hidden=fullComparison;capEl.hidden=fullComparison;dashboard.hidden=!fullComparison;
+  if(fullComparison){renderComparisonDashboard(d);return;}
   viewerStage.classList.remove("dual", "row", "col");
   const compareSrc = sideBySide ? compareSrcOf(d, activeCompare) : null;
   if (compareSrc) {
@@ -1248,7 +1049,7 @@ function renderViewer() {
       rightCap = `<figcaption class="cmp-stat">${p.pbcStat}</figcaption>`;
     } else {
       leftCap = `<figcaption>Original</figcaption>`;
-      rightCap = `<figcaption>PBC3</figcaption>`;
+      rightCap = `<figcaption>PBC</figcaption>`;
     }
     viewerStage.innerHTML =
       `<figure class="cmp-cell">${leftCap}<div class="viewer-img-frame"><img src="${compareSrc}" draggable="false"></div></figure>` +
@@ -1293,6 +1094,7 @@ function wireHold(btn, kind, getCaptionHTML) {
     e.preventDefault();
     const d = registry[viewIndex];
     if (!d) return;
+    if(fullComparison){fullComparison=false;activeCompare=kind;sideBySide=true;sbsToggle.checked=true;renderViewer();return;}
     if (sideBySide) {                               // toggle this reference on/off
       activeCompare = activeCompare === kind ? null : kind;
       renderViewer();

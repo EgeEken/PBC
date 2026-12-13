@@ -4,11 +4,6 @@ python-multipart
 numpy
 Pillow==11.3.0
 pillow-jxl-plugin
-pandas
 numba
-matplotlib
-opencv-python-headless
-optuna
 imageio
 imageio-ffmpeg
-torch

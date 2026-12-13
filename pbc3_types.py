@@ -1,19 +1,12 @@
 from dataclasses import dataclass
-
 import numpy as np
 from PIL import Image
-
-
 class BitWriter:
-    """## Small helper for writing arbitrary-width integer fields"""
-
     def __init__(self) -> None:
         self.data = bytearray()
         self.acc = 0
         self.nbits = 0
-
     def write(self, value: int, bitcount: int) -> None:
-        """## Writes one unsigned integer using bitcount bits"""
         value = int(value)
         if bitcount <= 0:
             return
@@ -26,27 +19,19 @@ class BitWriter:
             self.data.append((self.acc >> shift) & 255)
             self.acc &= (1 << shift) - 1
             self.nbits -= 8
-
     def finish(self) -> bytes:
-        """## Flushes the last partial byte and returns the written bytes"""
         if self.nbits:
             self.data.append((self.acc << (8 - self.nbits)) & 255)
             self.acc = 0
             self.nbits = 0
         return bytes(self.data)
-
-
 class BitReader:
-    """## Small helper for reading arbitrary-width integer fields"""
-
     def __init__(self, data: bytes) -> None:
         self.data = data
         self.i = 0
         self.acc = 0
         self.nbits = 0
-
     def read(self, bitcount: int) -> int:
-        """## Reads one unsigned integer using bitcount bits"""
         while self.nbits < bitcount:
             if self.i >= len(self.data):
                 raise EOFError("bitstream ended early")
@@ -58,8 +43,6 @@ class BitReader:
         self.acc &= (1 << shift) - 1
         self.nbits -= bitcount
         return value
-
-
 @dataclass
 class PBC3Config:
     patch_count: int = 50
@@ -97,17 +80,12 @@ class PBC3Config:
     learned_filler_top_k: int = 1
     learned_filler_q: float = 0.6
     learned_filler_candidates: int = 1
-    use_lzma: bool = True
+    use_lzma: bool = False
     random_seed: int = 2003
     compute_final_mse: bool = True
     debug_mode: bool = False
     debug_print: bool = False
     debug_path: str = None
-    reuse_selected_delta: bool = True
-    residual_projection_mode: str = "bicubic"
-    cell_selection_mode: str = "gradient"
-    representability_threshold: float = 0.0
-
     def __post_init__(self) -> None:
         cycle = str(self.channel_cycle).strip().lower().replace("_", " ")
         if cycle in {"off", "cycle", "round robin", "roundrobin"}:
@@ -118,23 +96,10 @@ class PBC3Config:
             self.channel_cycle = "Mod"
         else:
             self.channel_cycle = str(self.channel_cycle)
-        mode = str(self.residual_projection_mode).strip().lower()
-        if mode not in {"bicubic", "cell_mean"}:
-            raise ValueError("residual_projection_mode must be 'bicubic' or 'cell_mean'")
-        self.residual_projection_mode = mode
-        selection_mode = str(self.cell_selection_mode).strip().lower()
-        if selection_mode not in {"gradient", "hybrid"}:
-            raise ValueError("cell_selection_mode must be 'gradient' or 'hybrid'")
-        self.cell_selection_mode = selection_mode
-        self.representability_threshold = float(self.representability_threshold)
-        if not 0.0 <= self.representability_threshold <= 1.0:
-            raise ValueError("representability_threshold must be in 0..1")
-
     @classmethod
     def _preset(cls, **values):
         values.update(values.pop("overrides", {}))
         return cls(**values)
-
     @classmethod
     def compression(cls, **kwargs):
         return cls._preset(
@@ -150,7 +115,6 @@ class PBC3Config:
             learned_filler_q=0.4,
             overrides=kwargs,
         )
-
     @classmethod
     def balanced(cls, **kwargs):
         return cls._preset(
@@ -166,7 +130,6 @@ class PBC3Config:
             learned_filler_q=0.6,
             overrides=kwargs,
         )
-
     @classmethod
     def quality(cls, **kwargs):
         return cls._preset(
@@ -182,7 +145,6 @@ class PBC3Config:
             learned_filler_q=0.8,
             overrides=kwargs,
         )
-
     @classmethod
     def high_quality(cls, **kwargs):
         return cls._preset(
@@ -198,8 +160,6 @@ class PBC3Config:
             learned_filler_q=0.95,
             overrides=kwargs,
         )
-
-
 @dataclass
 class PBC3Result:
     image: Image.Image
@@ -214,64 +174,49 @@ class PBC3Result:
     working_height: int = None
     debug_path: str = None
     channels: int = 3
-    timings: dict | None = None
-
     @property
     def time(self) -> float:
         return self.encode_seconds
-
     @property
     def encode_time(self) -> float:
         return self.encode_seconds
-
     @property
     def decode_time(self) -> float:
         return self.encode_seconds
-
     @property
     def decode_seconds(self) -> float:
         return self.encode_seconds
-
     @property
     def original_bits(self) -> int:
         w = self.original_width or self.image.width
         h = self.original_height or self.image.height
         return w * h * self.channels * 8
-
     @property
     def compressed_kb(self) -> float:
         return self.total_bits / 8 / 1024
-
     @property
     def original_kb(self) -> float:
         return self.original_bits / 8 / 1024
-
     @property
     def compression_rate(self) -> float:
         return self.original_bits / self.total_bits if self.total_bits else float("inf")
-
     @property
     def compressed_percent(self) -> float:
         return self.total_bits / self.original_bits * 100 if self.original_bits else 0
-
     def save(self, path: str) -> None:
         if self.data is None:
             raise ValueError("result has no compressed data to save")
         with open(path, "wb") as f:
             f.write(self.data)
-
     def verify(self) -> bool:
         from PBC3 import PBC3
-
         if self.data is None:
             return False
         decoded = PBC3.decompress(self.data).image
         return np.array_equal(np.asarray(self.image), np.asarray(decoded))
-
     def show(self, subtitle: str = None) -> None:
         import os
         from matplotlib import pyplot as plt
-
         fig = plt.figure(figsize=(8, 7.4), dpi=130)
         gs = fig.add_gridspec(3, 1, height_ratios=[0.09, 0.16, 1.0], hspace=0.04)
         title_ax = fig.add_subplot(gs[0])

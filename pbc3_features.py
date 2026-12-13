@@ -1,6 +1,4 @@
 import numpy as np
-
-
 FEATURE_NAMES = [
     "w_frac", "h_frac", "area_frac", "log_aspect", "channel", "step_frac", "q",
     "res_mean", "res_std", "res_abs_mean", "res_rms", "res_min", "res_max",
@@ -11,15 +9,9 @@ FEATURE_NAMES = [
 ]
 FEATURE_DIM = len(FEATURE_NAMES)
 SORT_FEATURES = {"res_p05", "res_p25", "res_p50", "res_p75", "res_p95", "uniq_frac"}
-
-
 def residual_sum_error(target, canvas, channel: int) -> float:
-    """## Returns visible absolute error for one channel"""
     return float(np.sum(np.abs(target[:, :, channel] - np.clip(canvas[:, :, channel], 0, 255))))
-
-
 def extract_global_features(target, canvas, channel: int, step: int = 0, patch_count: int = 1) -> dict:
-    """## Returns simple global error stats for one channel"""
     cv = np.clip(canvas[:, :, channel], 0, 255).astype(np.int32)
     err = (target[:, :, channel] - cv).astype(np.float64)
     abs_err = np.abs(err)
@@ -32,10 +24,7 @@ def extract_global_features(target, canvas, channel: int, step: int = 0, patch_c
         "mae": float(abs_err.mean()),
         "rms": float(np.sqrt((err ** 2).mean())),
     }
-
-
 def extract_features(target, canvas, box, step: int, q: float, image_w: int, image_h: int, patch_count: int, n_channels: int) -> np.ndarray:
-    """## Returns the full learned-filler feature vector for one candidate box"""
     c, x, y, bw, bh = box
     t = target[y:y + bh, x:x + bw, c].astype(np.float64)
     cv = canvas[y:y + bh, x:x + bw, c].astype(np.float64)
@@ -84,10 +73,7 @@ def extract_features(target, canvas, box, step: int, q: float, image_w: int, ima
         float((before ** 2).mean()),
         float(np.abs(before).mean()),
     ], dtype=np.float32)
-
-
 def extract_cheap(names, target, canvas, box, step: int, q: float, image_w: int, image_h: int, patch_count: int, n_channels: int) -> np.ndarray:
-    """## Returns only the requested cheap feature subset for one candidate box"""
     c, x, y, bw, bh = box
     t = target[y:y + bh, x:x + bw, c].astype(np.float64)
     cv = canvas[y:y + bh, x:x + bw, c].astype(np.float64)

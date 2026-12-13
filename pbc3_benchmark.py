@@ -8,6 +8,12 @@ from pathlib import Path
 import sqlite3
 import threading
 import time
+import random
+from uuid import uuid4
+import platform
+import PIL
+import numba
+from functools import lru_cache
 
 import numpy as np
 from PIL import Image, ImageOps
@@ -33,6 +39,8 @@ JXL_QUALITIES = (0, 1, 3, 5, 10, 20, 40, 70, 95)
 AVIF_QUALITIES = (0, 1, 3, 5, 10, 20, 40, 70, 95)
 CODECS = ("PBC3", "JPEG", "JPEG2000", "WEBP", "JXL", "AVIF", "PNG")
 
+JOB_LOCK = threading.Lock()
+MEASURE_LOCK = threading.Lock()
 _LOCK = threading.Lock()
 _STOP = threading.Event()
 _THREAD = None
@@ -95,32 +103,35 @@ def _connect():
     return con
 
 
-def dataset():
-    paths = sorted(p for ext in IMAGE_EXTS for p in glob.glob(os.path.join(DATA_DIR, ext)))
-    images = []
-    for p in paths:
-        try:
-            img = ImageOps.exif_transpose(Image.open(p)).convert("RGB")
-            arr = np.asarray(img)
-            h, w = arr.shape[:2]
-            images.append({"name": os.path.basename(p), "mp": round(w * h / 1e6, 4), "arr": arr})
-        except Exception as e:
-            _log(f"skipped {os.path.basename(p)}: {e}")
-    return images
+def dataset_paths():
+    return sorted(p for p in Path(DATA_DIR).iterdir() if p.is_file() and p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".bmp"))
 
 
+@lru_cache(maxsize=1)
 def dataset_summary():
-    return {"count": len(dataset()), "images": [{"name": im["name"], "mp": im["mp"]} for im in dataset()]}
+    images = []
+    for p in dataset_paths():
+        try:
+            with Image.open(p) as im:
+                w, h = im.size
+                if im.getexif().get(274) in (5, 6, 7, 8):
+                    w, h = h, w
+                images.append({"name": p.name, "mp": w*h/1e6, "width": w, "height": h})
+        except Exception as exc:
+            _log(f"skipped {p.name}: {exc}")
+    return {"count": len(images), "images": images}
 
 
 def _mse(a, b):
-    return float(np.mean((a.astype(np.float32) - b.astype(np.float32)) ** 2))
+    if a.shape != b.shape:
+        raise ValueError("Reconstruction shape differs from source")
+    total = sum(float(np.sum((a[i:i+256].astype(np.float32) - b[i:i+256].astype(np.float32)) ** 2, dtype=np.float64))
+                for i in range(0, a.shape[0], 256))
+    return total / a.size
 
 
 def _psnr(mse):
-    if mse <= 0:
-        return 99.0
-    return float(10.0 * math.log10((255.0 * 255.0) / mse))
+    return 99.0 if mse == 0 else float(10.0 * math.log10(255.0**2/mse))
 
 
 def _jp2_rate(q):
@@ -134,6 +145,8 @@ def _encode_codec_bytes(img, fmt, q):
         img.save(buf, format="JPEG2000", quality_mode="rates", quality_layers=[_jp2_rate(q)])
     elif fmt == "PNG":
         img.save(buf, format="PNG")
+    elif fmt == "AVIF":
+        img.save(buf, format=fmt, quality=int(q), max_threads=1)
     else:
         img.save(buf, format=fmt, quality=int(q))
     return buf.getvalue()
@@ -141,7 +154,7 @@ def _encode_codec_bytes(img, fmt, q):
 
 def _eval_pbc3(arr, preset):
     pixels = arr.shape[0] * arr.shape[1]
-    cfg = getattr(PBC3Config, preset)()
+    cfg = getattr(PBC3Config, preset)(compute_final_mse=False, learned_filler_model_path=os.path.join(PROJECT_DIR, "patch_policy.npz"))
     t = time.perf_counter()
     res = PBC3.compress(Image.fromarray(arr), config=cfg)
     enc = time.perf_counter() - t
@@ -149,7 +162,9 @@ def _eval_pbc3(arr, preset):
     dec = PBC3.decompress(res.data)
     dec_s = time.perf_counter() - t
     assert dec.image.size == (arr.shape[1], arr.shape[0])
-    recon = np.asarray(dec.image.convert("RGB").resize((arr.shape[1], arr.shape[0])))
+    recon = np.asarray(dec.image.convert("RGB"))
+    if not np.array_equal(recon, np.asarray(res.image.convert("RGB"))):
+        raise ValueError("Independent decode differs from encoder reconstruction")
     mse = _mse(arr, recon)
     _, body = PBC3._open_body(res.data)
     patches = PBC3._read_header(BitReader(body))[10]
@@ -166,9 +181,20 @@ def _eval_codec(arr, fmt, q):
     rec_img = Image.open(io.BytesIO(data)).convert("RGB")
     rec_img.load()
     dec_s = time.perf_counter() - t
-    recon = np.asarray(rec_img.resize((arr.shape[1], arr.shape[0])))
+    recon = np.asarray(rec_img)
     mse = _mse(arr, recon)
     return enc, dec_s, float(len(data) * 8 / pixels), mse, _psnr(mse)
+
+
+def evaluate(arr, codec, variant, q):
+    with MEASURE_LOCK:
+        if codec == "PBC3":
+            enc, dec, bpp, mse, psnr, patches, stream_hash = _eval_pbc3(arr, variant)
+        else:
+            enc, dec, bpp, mse, psnr = _eval_codec(arr, codec, q)
+            patches = stream_hash = None
+    return dict(codec=codec, variant=variant, q=q, encode_seconds=enc, decode_seconds=dec,
+                bpp=bpp, mse=mse, psnr=psnr, patches=patches, stream_sha256=stream_hash)
 
 
 def _jobs(codecs):
@@ -192,18 +218,24 @@ def _jobs(codecs):
 
 def start(codecs=None, n_trials=1):
     global _THREAD
-    with _LOCK:
-        if _STATE["running"]:
-            return {"error": "A benchmark is already running."}
-    if not os.path.isdir(DATA_DIR):
-        return {"error": "Dataset folder missing: hpt_data/"}
-    n_trials = max(1, min(10, int(n_trials or 1)))
-    selected = [c for c in (codecs or CODECS) if c in CODECS]
-    if not selected:
-        return {"error": "Select at least one codec."}
+    try:
+        n_trials = max(1, min(5, int(n_trials or 1)))
+        selected = [c for c in (codecs or CODECS) if c in CODECS]
+    except (ValueError, TypeError):
+        return {"error": "Invalid benchmark options"}
+    if not selected or not JOB_LOCK.acquire(blocking=False):
+        return {"error": "Select codecs or wait for the active benchmark to finish."}
     _STOP.clear()
-    _THREAD = threading.Thread(target=_run, args=(selected, n_trials), daemon=True)
-    _THREAD.start()
+    with _LOCK:
+        _STATE.update(running=True, done=0, total=None, current=None, started=time.time(), error=None, log=[], run_id=None)
+    try:
+        _THREAD = threading.Thread(target=_run, args=(selected, n_trials), daemon=True)
+        _THREAD.start()
+    except BaseException:
+        with _LOCK:
+            _STATE["running"] = False
+        JOB_LOCK.release()
+        raise
     return {"started": True, "codecs": selected, "n_trials": n_trials}
 
 
@@ -221,84 +253,71 @@ def _insert(con, row):
 
 
 def _run(codecs, n_trials):
-    with _LOCK:
-        _STATE.update(running=True, done=0, total=None, current=None, started=time.time(), error=None, log=[], run_id=None)
     try:
-        images = dataset()
+        images = dataset_summary()["images"]
         if not images:
             raise RuntimeError("No images found in hpt_data/")
-        preload_numba(os.path.join(PROJECT_DIR, "patch_policy.npz"))
         jobs = _jobs(codecs)
         total = n_trials * len(jobs) * len(images)
-        run_id = time.strftime("%Y%m%d_%H%M%S")
+        run_id = time.strftime("%Y%m%d_%H%M%S") + "_" + uuid4().hex[:8]
         with _LOCK:
-            _STATE["total"] = total
-            _STATE["run_id"] = run_id
-        _log(f"loaded {len(images)} images · {len(jobs)} data points · {n_trials} trial(s)")
+            _STATE.update(total=total, run_id=run_id)
+        metadata = dict(n_trials=n_trials, images=[im["name"] for im in images], codecs=codecs,
+                        jobs=[list(j) for j in jobs], label="PBC 3.1 / v16 — unified benchmark",
+                        codec_revision=PBC3.CODEC_REVISION, rng_mode="release", seed=2003,
+                        python=platform.python_version(), platform=platform.platform(), cpu=platform.processor(),
+                        pillow=PIL.__version__, numpy=np.__version__, numba=numba.__version__,
+                        preprocessing="EXIF transpose, RGB; source-resolution reconstruction",
+                        timings="warmed codec calls, encode includes PBC preview, excludes metric calculation and file IO",
+                        source_sha256={name: hashlib.sha256((Path(PROJECT_DIR)/name).read_bytes()).hexdigest()
+                            for name in ("PBC3.py","pbc3_ops.py","pbc3_heads.py","learned_filler.py","pbc3_features.py","pbc3_types.py","pbc3_entropy.py","pbc3_exact_search.py","pbc3_resize.py")},
+                        model_sha256=hashlib.sha256((Path(PROJECT_DIR)/"patch_policy.npz").read_bytes()).hexdigest(),
+                        input_sha256={p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in dataset_paths()},
+                        native_codec_settings={"AVIF": {"max_threads": 1}, "JPEG": "Pillow defaults except quality", "JPEG2000": "Pillow rates ladder", "WEBP": "Pillow defaults except quality", "JXL": "plugin defaults except quality", "PNG": "Pillow defaults"},
+                        presets={p: vars(getattr(PBC3Config,p)(compute_final_mse=False)) for p in PBC3_PRESETS})
         done = 0
         con = _connect()
         try:
-            metadata = dict(n_trials=n_trials, images=[im["name"] for im in images], codecs=codecs)
-            if "PBC3" in codecs:
-                metadata.update(baseline_id="pbc31_release_rng_baseline",
-                    label="PBC 3.1 development — release-compatible RNG", rng_mode="release", seed=2003,
-                    source_sha256={name: hashlib.sha256((Path(PROJECT_DIR) / name).read_bytes()).hexdigest()
-                    for name in ("PBC3.py", "pbc3_ops.py", "pbc3_heads.py", "learned_filler.py", "pbc3_stream.py", "pbc3_features.py", "pbc3_types.py", "pbc3_trace.py")},
-                    model_sha256=hashlib.sha256((Path(PROJECT_DIR) / "patch_policy.npz").read_bytes()).hexdigest())
             con.execute("INSERT INTO run_metadata VALUES (?, ?)", (run_id, json.dumps(metadata)))
             con.commit()
+            rng = random.Random(2003)
             for trial in range(1, n_trials + 1):
-                for codec, variant, q in jobs:
+                order = list(images)
+                rng.shuffle(order)
+                for im in order:
                     if _STOP.is_set():
                         return
-                    with _LOCK:
-                        _STATE["current"] = {"trial": trial, "codec": codec, "variant": variant}
-                    _log(f"trial {trial}/{n_trials} {codec} {variant} started")
-                    _new_bar()
-                    for im in images:
+                    with Image.open(Path(DATA_DIR)/im["name"]) as source:
+                        arr = np.asarray(ImageOps.exif_transpose(source).convert("RGB"))
+                    shuffled = list(jobs)
+                    rng.shuffle(shuffled)
+                    for codec, variant, q in shuffled:
                         if _STOP.is_set():
                             return
+                        with _LOCK:
+                            _STATE["current"] = dict(trial=trial, codec=codec, variant=variant, image=im["name"])
                         try:
-                            if codec == "PBC3":
-                                enc, dec, bpp, mse, psnr, patches, stream_hash = _eval_pbc3(im["arr"], variant)
-                            else:
-                                fmt = "PNG" if codec == "PNG" else codec
-                                enc, dec, bpp, mse, psnr = _eval_codec(im["arr"], fmt, q)
-                                patches = stream_hash = None
-                            _insert(con, (time.time(), run_id, trial, codec, variant, q, im["name"], im["mp"], enc, dec, bpp, mse, psnr, patches, stream_hash))
+                            r = evaluate(arr, codec, variant, q)
+                            _insert(con, (time.time(), run_id, trial, codec, variant, q, im["name"], im["mp"],
+                                         r["encode_seconds"], r["decode_seconds"], r["bpp"], r["mse"], r["psnr"], r["patches"], r["stream_sha256"]))
                             con.commit()
-                        except Exception as e:
-                            _log(f"{codec} {variant} failed on {im['name']}: {e}")
+                        except Exception as exc:
+                            _log(f"{codec} {variant} failed on {im['name']}: {exc}")
                         done += 1
                         with _LOCK:
                             _STATE["done"] = done
-                        _bar_tick()
-                    _log(f"trial {trial}/{n_trials} {codec} {variant} done")
+                        time.sleep(.005)
         finally:
             con.close()
-    except Exception as e:
+    except Exception as exc:
         with _LOCK:
-            _STATE["error"] = str(e)
-        _log(f"ERROR: {e}")
+            _STATE["error"] = str(exc)
+        _log(f"ERROR: {exc}")
     finally:
         with _LOCK:
-            _STATE["running"] = False
-            _STATE["current"] = None
+            _STATE.update(running=False, current=None)
+        JOB_LOCK.release()
         _log("benchmark stopped")
-
-
-def reset_pbc():
-    if status()["running"]:
-        return {"error": "Stop the benchmark before resetting PBC3 rows."}
-    if not os.path.exists(DB_PATH):
-        return {"ok": True, "deleted": 0}
-    con = _connect()
-    try:
-        cur = con.execute("DELETE FROM results WHERE codec = ?", ("PBC3",))
-        con.commit()
-        return {"ok": True, "deleted": cur.rowcount}
-    finally:
-        con.close()
 
 
 def results(mp_min=None, mp_max=None, run_id="latest"):
@@ -319,16 +338,19 @@ def results(mp_min=None, mp_max=None, run_id="latest"):
             images = {r["image"] for r in group}
             trials = sorted({r["trial"] for r in group})
             planned = metadata.get(name)
-            expected_points = {(c, v) for c, v, _ in _jobs(planned["codecs"] if planned else codecs)}
+            documented = isinstance(planned, dict) and all(k in planned for k in ("codecs", "n_trials", "images"))
+            expected_points = {(c, v) for c, v, _ in (planned.get("jobs") or _jobs(planned["codecs"]))} if documented else {(r["codec"], r["variant"]) for r in group}
             keys = {(r["trial"], r["codec"], r["variant"], r["image"]) for r in group}
-            expected = {(t, c, v, im) for t in range(1, planned["n_trials"] + 1 if planned else max(trials) + 1)
-                for c, v in expected_points for im in (planned["images"] if planned else images)}
+            expected = {(t, c, v, im) for t in range(1, int(planned["n_trials"]) + 1 if documented else max(trials) + 1)
+                for c, v in expected_points for im in (planned["images"] if documented else images)}
             running = state["running"] and state.get("run_id") == name
             complete = keys == expected and len(keys) == len(group) and not running
             runs.append(dict(run_id=name, first_ts=min(r["ts"] for r in group), last_ts=max(r["ts"] for r in group),
                 count=len(group), images=len(images), trials=len(trials), points=len(expected_points), codecs=codecs,
-                metadata=planned, coverage_complete=complete, status="running" if running else (("complete" if planned else "complete coverage (inferred)") if complete else "incomplete coverage")))
-        selected = next((r["run_id"] for r in runs if r["coverage_complete"]), None) if run_id == "latest" else run_id
+                metadata=planned, coverage_complete=complete, status="running" if running else (("complete" if documented else "complete coverage (inferred)") if complete else "incomplete coverage")))
+        selected = (next((r["run_id"] for r in runs if r["coverage_complete"] and len(r["codecs"]) > 1), None)
+                    or next((r["run_id"] for r in runs if r["coverage_complete"]), None)
+                    or (runs[0]["run_id"] if runs else None)) if run_id == "latest" else run_id
         if run_id == "all":
             selected = None
         where, args = [], []
@@ -356,56 +378,3 @@ def results(mp_min=None, mp_max=None, run_id="latest"):
         con.close()
 
 
-def start_research(spec):
-    global _THREAD
-    from research_pass9.hf_release_job import validate
-    spec = validate(spec)
-    with _LOCK:
-        if _STATE["running"]:
-            return {"error": "A benchmark is already running."}
-        _STOP.clear()
-        _STATE.update(running=True, done=0, total=None, current={"research": True},
-            started=time.time(), error=None, log=[], research_result=None, run_id=None)
-
-    def run():
-        import json
-        import subprocess
-        import sys
-        import uuid
-        from pathlib import Path
-        output = Path(PROJECT_DIR) / "research_pass9" / "hf_runs" / uuid.uuid4().hex
-        try:
-            output.mkdir(parents=True, exist_ok=False)
-            with (output / "stderr.log").open("w") as log:
-                process = subprocess.Popen([sys.executable, str(Path(PROJECT_DIR) / "research_pass9" / "hf_release_job.py"),
-                    "--spec-json", json.dumps(spec)], cwd=PROJECT_DIR, stdout=subprocess.PIPE,
-                    stderr=log, text=True)
-                deadline = time.monotonic() + 1800
-                while True:
-                    try:
-                        stdout, _ = process.communicate(timeout=0.25)
-                        break
-                    except subprocess.TimeoutExpired:
-                        if _STOP.is_set() or time.monotonic() > deadline:
-                            process.terminate()
-                            try:
-                                process.communicate(timeout=5)
-                            except subprocess.TimeoutExpired:
-                                process.kill()
-                                process.communicate()
-                            raise RuntimeError("Research benchmark stopped or timed out")
-                if process.returncode:
-                    raise RuntimeError("Research worker failed: " + (output / "stderr.log").read_text()[-4000:])
-            result = json.loads(stdout)
-            (output / "results.json").write_text(json.dumps(result, indent=2))
-            with _LOCK:
-                _STATE.update(research_result=result, done=len(result["rows"]), total=len(result["rows"]))
-        except Exception as error:
-            with _LOCK:
-                _STATE["error"] = str(error)
-        finally:
-            with _LOCK:
-                _STATE.update(running=False, current=None)
-    _THREAD = threading.Thread(target=run, daemon=True)
-    _THREAD.start()
-    return {"started": True, "research": True, "spec": spec}
