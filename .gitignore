@@ -1,0 +1,18 @@
+# macos
+.DS_Store
+testing.ipynb
+__pycache__/
+# other essentials
+.env/
+.vscode/
+patch_samples/
+patch_samples_val/
+training/
+training_set/
+hpt_data_val/
+*.pt
+training_space/results/
+training_space/runs/*
+!training_space/runs/RL_checkpoint.pt
+pbc3_resampling_benchmark.*
+pbc3_resampling_top_variants_20.*
