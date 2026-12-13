@@ -16,3 +16,6 @@ training_space/runs/*
 !training_space/runs/RL_checkpoint.pt
 pbc3_resampling_benchmark.*
 pbc3_resampling_top_variants_20.*
+
+# Generated from the canonical codec during Docker build
+static/demo/

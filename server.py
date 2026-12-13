@@ -318,10 +318,21 @@ def demo_frames(sample):
     return out.getvalue(), still.getvalue(), src.getvalue()
 
 
+def build_demo_assets():
+    directory = Path(_HERE) / "static" / "demo"
+    directory.mkdir(exist_ok=True)
+    for sample in (1, 2, 3, 4):
+        for kind, data in zip(("animation", "final", "source"), demo_frames(sample)):
+            (directory / f"{sample}-{kind}.webp").write_bytes(data)
+
+
 @app.get("/api/demo/{sample}/{kind}")
 async def landing_demo(request: Request, sample: int, kind: str):
     if sample not in (1, 2, 3, 4) or kind not in ("animation", "final", "source"):
         raise HTTPException(404)
+    asset = Path(_HERE) / "static" / "demo" / f"{sample}-{kind}.webp"
+    if asset.is_file():
+        return FileResponse(asset, media_type="image/webp", headers={"Cache-Control": "public, max-age=86400"})
     return await run_codec(request, _landing_demo, sample, kind)
 
 

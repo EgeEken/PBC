@@ -31,7 +31,8 @@ function setDemoImage(p, blob) {
 }
 function assignSample(p) {
   p.sample = cursor++ % 4 + 1;
-  p.src.src = "/samples/"+p.sample+".jpg";
+  p.src.onerror=()=>{p.src.onerror=null;p.src.src="/samples/"+p.sample+".jpg";};
+  p.src.src = "/demo/"+p.sample+"-source.webp";
   setDemoImage(p,null);
 }
 function layoutAll() {
