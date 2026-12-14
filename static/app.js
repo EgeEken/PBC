@@ -15,7 +15,7 @@ const activePair = () => pairs.find(p => role(p) === 0);
 function demoAsset(sample, kind) {
   const key = sample + "/" + kind;
   if (!demoCache.has(key)) {
-    const promise = fetch("/api/demo/"+key+"?revision=31v16").then(r => {
+    const promise = fetch("/api/demo/"+key+"?revision=31v16-pass2").then(r => {
       if (!r.ok) throw Error("Demo unavailable");
       return r.blob();
     }).catch(e => { demoCache.delete(key); throw e; });
@@ -627,6 +627,8 @@ function addToRegistry(d) {
   document.getElementById("reg-count").textContent = registry.length;
   document.getElementById("registry-empty").hidden=true;
   grid.prepend(card(d));
+  // Fetch the lossless full-size reconstruction before a visitor opens it.
+  if(!d.preview_is_full_size)setTimeout(()=>{if(!d.deleted)loadViewerImage(d);},0);
 }
 
 function renderRegistry() {
@@ -743,14 +745,21 @@ function card(d) {
 // Encode the registry entry's original image with JPEG/AVIF at PBC3's bpp, then expose
 // it as a "Hold for …" / side-by-side option in the fullscreen viewer. Once generated the
 // codec is cached on the entry, so the chip is removed and a repeat click is impossible.
+let comparisonQueue=Promise.resolve();
 async function compareCodec(d, codec, btn) {
   if (!d.original_image || d[codec+"_image"] || d[codec+"_busy"]) return;
   d[codec+"_busy"]=true;
   const label=CODEC_LABEL[codec];
   btn.disabled=true;btn.textContent=label+"…";
   const job=createJob(label+" match");
-  setJobState(job,"run",label+" matching…");
+  setJobState(job,"queued",label+" queued");
+  const previous=comparisonQueue;
+  let release;
+  comparisonQueue=new Promise(resolve=>{release=resolve;});
   try {
+    await previous;
+    if(d.deleted){setJobState(job,"done","Cancelled");return;}
+    setJobState(job,"run",label+" matching…");
     const fd=new FormData();
     fd.append("image",await (await fetch(d.original_image)).blob(),"original");
     fd.append("pbc",d.pbcBlob,"image.pbc");
@@ -760,20 +769,27 @@ async function compareCodec(d, codec, btn) {
     if(!res.ok)throw Error(await res.text());
     const parts=await res.formData(), done=JSON.parse(parts.get("metadata"));
     if(d.deleted)return;
-    d[codec+"_image"]=URL.createObjectURL(parts.get("preview"));
+    const url=URL.createObjectURL(parts.get("preview"));
+    const decoded=new Image();decoded.src=url;
+    try{await decoded.decode();}catch(e){URL.revokeObjectURL(url);throw e;}
+    if(d.deleted){URL.revokeObjectURL(url);return;}
+    d[codec+"_image"]=url;
     for(const k of ["bpp","q","mse","psnr","size_kb","compressed_bytes","encode_seconds","decode_seconds","target_gap","search_seconds"]) d[codec+"_"+k]=done[k];
     if (!Number.isFinite(d.decode_seconds)) d.decode_seconds=done.pbc_decode_seconds;
     d.mse=done.pbc_mse;d.psnr=done.pbc_psnr;
     setJobState(job,"done",label+" q"+done.q);
     setJobMeta(job,done.size_kb.toFixed(2)+" KB · MSE "+done.mse.toFixed(2)+" · match "+done.search_seconds.toFixed(2)+"s");
-    if(!viewer.hidden && registry[viewIndex]===d)renderViewer();
+    if(!viewer.hidden && registry[viewIndex]===d){
+      if(fullComparison)renderViewer();
+      else {const button={jpeg:holdJpeg,jp2:holdJp2,webp:holdWebp,jxl:holdJxl,avif:holdAvif}[codec];button.hidden=false;fullComparisonBtn.hidden=["jpeg","jp2","webp","jxl","avif"].filter(k=>d[k+"_image"]).length<2;}
+    }
   } catch(e) {
     setJobState(job,"error",label+" failed");
-    setJobMeta(job,"see console");
+    job.el.querySelector(".job-meta").textContent=e.message.slice(0,180);
     toast(label+" comparison failed");
     console.error(e);
     btn.disabled=false;btn.textContent=label;
-  } finally {d[codec+"_busy"]=false;if(!d.deleted)grid.querySelector('[data-result-id="'+d.id+'"]')?.replaceWith(card(d));finishJob(job);}
+  } finally {release();d[codec+"_busy"]=false;if(!d.deleted)grid.querySelector('[data-result-id="'+d.id+'"]')?.replaceWith(card(d));finishJob(job);}
 }
 
 /* ============================================================
@@ -885,10 +901,10 @@ const prevBtn = document.getElementById("viewer-prev");
 const nextBtn = document.getElementById("viewer-next");
 const capEl = document.getElementById("viewer-caption");
 let viewIndex = -1;
-let sideBySide = false, fullComparison = false, comparisonMetric="mse";
+let sideBySide = false, fullComparison = false, comparisonSort=null;
 const fullComparisonBtn=document.getElementById("full-comparison");
 const dashboard=document.getElementById("comparison-dashboard");
-fullComparisonBtn.onclick=()=>{fullComparison=!fullComparison;renderViewer();};
+fullComparisonBtn.onclick=()=>{fullComparison=!fullComparison;if(fullComparison)comparisonSort=null;renderViewer();};
 let activeCompare = null;            // side-by-side selected comparison key
 let viewerDownTarget = null;         // where the last pointerdown started (backdrop-close guard)
 
@@ -921,7 +937,7 @@ window.addEventListener("resize", () => {
 function openViewer(d) {
   viewIndex = registry.indexOf(d);
   activeCompare = null;
-  fullComparison=false;
+  fullComparison=false;comparisonSort=null;
   viewer.hidden = false;
   renderViewer();
   loadViewerImage(d);
@@ -929,9 +945,12 @@ function openViewer(d) {
 
 function loadViewerImage(d) {
   if (d.preview_is_full_size || d.full_image) return;
-  fullImage(d).then(blob => {
+  fullImage(d).then(async blob => {
     if (!registry.includes(d) || d.full_image) return;
-    d.full_image = URL.createObjectURL(blob);
+    const url=URL.createObjectURL(blob),im=new Image();im.src=url;
+    try{await im.decode();}catch(e){URL.revokeObjectURL(url);throw e;}
+    if (!registry.includes(d) || d.full_image){URL.revokeObjectURL(url);return;}
+    d.full_image = url;
     if (!viewer.hidden && registry[viewIndex] === d && (sideBySide || !viewer.querySelector(".holding"))) {
       renderViewer();
     }
@@ -968,12 +987,10 @@ function codecCompareParts(d, codec) {
   const pbc=s=>'<span style="color:'+PBC_COLOR+';font-weight:600">'+s+'</span>';
   const cc=s=>'<span style="color:'+color+';font-weight:600">'+s+'</span>';
   const sizeRatio=ratio(d[codec+"_compressed_bytes"],d.pbcBlob.size), mseRatio=ratio(fmtMse,d.mse);
-  const gap=d[codec+"_target_gap"];
   return {
     pbcStat:pbc("PBC")+": "+(d.pbcBlob.size/1024).toFixed(2)+" KB · "+d.mse.toFixed(2)+" MSE",
     codecStat:cc(label)+": "+fmtSize.toFixed(2)+" KB · "+fmtMse.toFixed(2)+" MSE",
-    sentence:cc(label+" (q="+q+")")+" compressed this image with "+pbc(sizeRatio)+" the file size and "+pbc(mseRatio)+" the MSE.<br>It encoded in "+pbc(ratio(d[codec+"_encode_seconds"],d.encode_seconds))+" the time and decoded in "+pbc(ratio(d[codec+"_decode_seconds"],d.decode_seconds))+"."+
-      (Math.abs(gap)>.05?' <small class="match-gap">Closest tested bitrate ('+(gap*100).toFixed(0)+'% from target)</small>':"")
+    sentence:cc(label+" (q="+q+")")+" compressed this image with "+pbc(sizeRatio)+" the file size and "+pbc(mseRatio)+" the MSE.<br>It encoded in "+pbc(ratio(d[codec+"_encode_seconds"],d.encode_seconds))+" the time and decoded in "+pbc(ratio(d[codec+"_decode_seconds"],d.decode_seconds))+"."
   };
 }
 
@@ -985,19 +1002,20 @@ function renderComparisonDashboard(d) {
     for(const key of ["mse","psnr","bpp","encode_seconds","decode_seconds"])r[key]=d[k+"_"+key];
     rows.push(r);
   }
-  const quality=comparisonMetric==="psnr"?["Quality (PSNR)","psnr",v=>v.toFixed(2)+" dB","Higher is better"]:["Quality (MSE)","mse",v=>v.toFixed(2),"Lower is better"];
+  const quality=["Quality (MSE)","mse",v=>v.toFixed(2),"Lower is better"];
   const metrics=[quality,["Bitrate","bpp",v=>v.toFixed(5)+" bpp","Lower is better"],["Encode time","encode_seconds",v=>(v*1000).toFixed(1)+" ms","Lower is better"],["Decode time","decode_seconds",v=>(v*1000).toFixed(1)+" ms","Lower is better"]];
   dashboard.replaceChildren();
-  const header=document.createElement("div");header.className="comparison-title";header.innerHTML='<h2>Full comparison</h2><p>Actual file sizes and codec timings · RGB quality at source resolution</p>';
-  const toggle=document.createElement("button");toggle.className="hold-btn";toggle.textContent=comparisonMetric==="mse"?"Show PSNR":"Show MSE";toggle.onclick=()=>{comparisonMetric=comparisonMetric==="mse"?"psnr":"mse";renderComparisonDashboard(d);};header.append(toggle);
+  const header=document.createElement("div");header.className="comparison-title";header.innerHTML='<h2>Full comparison</h2>';
   dashboard.append(header);
   const layout=document.createElement("div");layout.className="comparison-grid";dashboard.append(layout);
+  const sorted=comparisonSort?rows.slice().sort((a,b)=>(Number.isFinite(a[comparisonSort])?a[comparisonSort]:Infinity)-(Number.isFinite(b[comparisonSort])?b[comparisonSort]:Infinity)):rows;
   for(const [title,key,fmt,note] of metrics){
     const el=document.createElement("section");el.className="comparison-panel";
     const h=document.createElement("h3");h.textContent=title;el.append(h);
+    const sort=document.createElement("button");sort.className="comparison-sort"+(comparisonSort===key?" active":"");sort.textContent="Sort ↑";sort.setAttribute("aria-pressed",String(comparisonSort===key));sort.onclick=()=>{comparisonSort=comparisonSort===key?null:key;renderComparisonDashboard(d);};el.append(sort);
     const desc=document.createElement("small");desc.textContent=note;el.append(desc);
     const max=Math.max(1e-12,...rows.map(r=>Number.isFinite(r[key])?r[key]:0));
-    for(const r of rows){
+    for(const r of sorted){
       const line=document.createElement("div");line.className="comparison-bar-row";
       const label=document.createElement("span");label.textContent=r.name;
       const track=document.createElement("div");track.className="comparison-track";
@@ -1007,6 +1025,18 @@ function renderComparisonDashboard(d) {
       line.append(label,track,value);el.append(line);
     }
     layout.append(el);
+    if(key==="mse"){
+      const rd=document.createElement("section");rd.className="comparison-panel comparison-rd";rd.innerHTML='<h3>Rate–distortion</h3><small>Lower left is better</small><div class="comparison-rd-plot"></div>';layout.append(rd);
+      const chart=rd.querySelector(".comparison-rd-plot"),points=rows.filter(r=>Number.isFinite(r.bpp)&&Number.isFinite(r.mse));
+      const ns="http://www.w3.org/2000/svg";
+      const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 320 205");svg.setAttribute("role","img");svg.setAttribute("aria-label","MSE against bitrate");chart.append(svg);
+      const node=(name,attrs,content)=>{const n=document.createElementNS(ns,name);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(content!==undefined)n.textContent=content;svg.append(n);return n;};
+      const xmax=Math.max(.000001,...points.map(r=>r.bpp))*1.07,ymax=Math.max(1,...points.map(r=>r.mse))*1.08;
+      for(let i=0;i<=4;i++){const x=43+i*65,y=165-i*35;node("line",{x1:x,x2:x,y1:25,y2:165,stroke:"#303035"});node("line",{x1:43,x2:303,y1:y,y2:y,stroke:"#303035"});node("text",{x,y:180,"text-anchor":"middle",fill:"#999","font-size":9},(i*xmax/4).toPrecision(2));node("text",{x:37,y:y+3,"text-anchor":"end",fill:"#999","font-size":9},(i*ymax/4).toFixed(0));}
+      node("text",{x:173,y:199,"text-anchor":"middle",fill:"#bbb","font-size":11},"bpp");node("text",{x:11,y:95,transform:"rotate(-90 11 95)","text-anchor":"middle",fill:"#bbb","font-size":11},"MSE");
+      for(const r of points){const x=43+260*r.bpp/xmax,y=165-140*r.mse/ymax;const n=node("circle",{cx:x,cy:y,r:5,fill:r.color,stroke:"#111","stroke-width":1});const t=document.createElementNS(ns,"title");t.textContent=r.name+" · "+r.bpp.toFixed(5)+" bpp · "+r.mse.toFixed(2)+" MSE";n.append(t);}
+      const legend=document.createElement("div");legend.className="comparison-rd-legend";for(const r of points){const label=document.createElement("span");label.style.color=r.color;label.textContent="● "+r.name;legend.append(label);}rd.append(legend);
+    }
   }
 }
 
@@ -1036,6 +1066,13 @@ function renderViewer() {
   viewerStage.hidden=fullComparison;capEl.hidden=fullComparison;dashboard.hidden=!fullComparison;
   if(fullComparison){renderComparisonDashboard(d);return;}
   viewerStage.classList.remove("dual", "row", "col");
+  const frame=(src,dual,layout)=>{
+    const f=document.createElement("div");f.className="viewer-img-frame fixed-viewer-frame";
+    const scale=Math.min((dual?(layout==="col"?.90:.43):.88)*innerWidth/d.width,(dual&&layout==="col"?.32:.70)*innerHeight/d.height);
+    f.style.width=Math.max(1,d.width*scale)+"px";f.style.height=Math.max(1,d.height*scale)+"px";
+    const img=document.createElement("img");img.draggable=false;img.alt="";f.append(img);setViewerImage(img,src);
+    return f;
+  };
   const compareSrc = sideBySide ? compareSrcOf(d, activeCompare) : null;
   if (compareSrc) {
     const vw = window.innerWidth, vh = window.innerHeight;
@@ -1052,11 +1089,11 @@ function renderViewer() {
       leftCap = `<figcaption>Original</figcaption>`;
       rightCap = `<figcaption>PBC</figcaption>`;
     }
-    viewerStage.innerHTML =
-      `<figure class="cmp-cell">${leftCap}<div class="viewer-img-frame"><img src="${compareSrc}" draggable="false"></div></figure>` +
-      `<figure class="cmp-cell">${rightCap}<div class="viewer-img-frame"><img src="${d.full_image || d.reconstructed_image}" draggable="false"></div></figure>`;
+    const layout=colScale>rowScale?"col":"row";
+    const fig=(caption,src)=>{const f=document.createElement("figure");f.className="cmp-cell";f.innerHTML=caption;f.append(frame(src,true,layout));return f;};
+    viewerStage.replaceChildren(fig(leftCap,compareSrc),fig(rightCap,d.full_image || d.reconstructed_image));
   } else {
-    viewerStage.innerHTML = `<div class="viewer-img-frame"><img src="${d.full_image || d.reconstructed_image}" draggable="false"></div>`;
+    viewerStage.replaceChildren(frame(d.full_image || d.reconstructed_image,false));
   }
 
   holdBtn.hidden = !d.original_image;
@@ -1083,11 +1120,21 @@ function renderViewer() {
   nextBtn.disabled = viewIndex >= registry.length - 1;
 }
 
+function setViewerImage(img,src){
+  const token=Symbol();img.loadToken=token;
+  img.style.visibility="hidden";
+  if(!src){img.removeAttribute("src");return;}
+  const ready=new Image();ready.src=src;
+  ready.decode().then(()=>{
+    if(img.loadToken!==token)return;
+    img.src=src;img.style.visibility="visible";
+  }).catch(()=>{});
+}
 function wireHold(btn, kind, getCaptionHTML) {
   const release = () => {
     const d = registry[viewIndex];
     const img = viewerStage.querySelector("img");
-    if (d && img) img.src = d.full_image || d.reconstructed_image;
+    if (d && img) setViewerImage(img,d.full_image || d.reconstructed_image);
     if (d) capEl.textContent = viewerCaption(d);
     btn.classList.remove("holding");
   };
@@ -1107,7 +1154,7 @@ function wireHold(btn, kind, getCaptionHTML) {
     const img = viewerStage.querySelector("img");
     const src = compareSrcOf(d, kind);
     if (!img || !src) return;
-    img.src = src;
+    setViewerImage(img,src);
     if (getCaptionHTML) capEl.innerHTML = getCaptionHTML(d);
     btn.classList.add("holding");
   });

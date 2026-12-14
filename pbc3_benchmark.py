@@ -43,6 +43,8 @@ JOB_LOCK = threading.Lock()
 MEASURE_LOCK = threading.Lock()
 _LOCK = threading.Lock()
 _STOP = threading.Event()
+_RESUME = threading.Event()
+_RESUME.set()
 _THREAD = None
 _STATE = {"running": False, "done": 0, "total": None, "current": None, "started": None, "error": None, "log": []}
 
@@ -68,6 +70,13 @@ def status():
     with _LOCK:
         s = dict(_STATE)
         s["log"] = list(_STATE["log"])
+        now = time.time() if s["running"] else (s.get("ended") or time.time())
+        elapsed = max(0, now - (s.get("started") or now) - s.get("paused_seconds", 0))
+        if s.get("paused_at"):
+            elapsed -= max(0, now - s["paused_at"])
+        s["elapsed"] = max(0, elapsed)
+        s["eta_total"] = s["elapsed"] * s["total"] / s["done"] if s.get("total") and s["done"] else None
+        s["paused"] = not _RESUME.is_set() and s["running"]
         return s
 
 
@@ -226,8 +235,9 @@ def start(codecs=None, n_trials=1):
     if not selected or not JOB_LOCK.acquire(blocking=False):
         return {"error": "Select codecs or wait for the active benchmark to finish."}
     _STOP.clear()
+    _RESUME.set()
     with _LOCK:
-        _STATE.update(running=True, done=0, total=None, current=None, started=time.time(), error=None, log=[], run_id=None)
+        _STATE.update(running=True, done=0, total=None, current=None, started=time.time(), error=None, log=[], run_id=None, paused_at=None, paused_seconds=0, ended=None)
     try:
         _THREAD = threading.Thread(target=_run, args=(selected, n_trials), daemon=True)
         _THREAD.start()
@@ -239,8 +249,34 @@ def start(codecs=None, n_trials=1):
     return {"started": True, "codecs": selected, "n_trials": n_trials}
 
 
+def pause():
+    with _LOCK:
+        if _STATE["running"] and not _STOP.is_set():
+            _RESUME.clear()
+    return status()
+
+
+def resume():
+    with _LOCK:
+        _RESUME.set()
+    return status()
+
+
+def checkpoint():
+    with _LOCK:
+        if not _RESUME.is_set() and not _STOP.is_set():
+            _STATE["paused_at"] = time.time()
+    _RESUME.wait()
+    with _LOCK:
+        if _STATE.get("paused_at"):
+            _STATE["paused_seconds"] += time.time() - _STATE["paused_at"]
+            _STATE["paused_at"] = None
+    return not _STOP.is_set()
+
+
 def stop():
     _STOP.set()
+    _RESUME.set()
     return {"stopping": True}
 
 
@@ -285,14 +321,14 @@ def _run(codecs, n_trials):
                 order = list(images)
                 rng.shuffle(order)
                 for im in order:
-                    if _STOP.is_set():
+                    if not checkpoint():
                         return
                     with Image.open(Path(DATA_DIR)/im["name"]) as source:
                         arr = np.asarray(ImageOps.exif_transpose(source).convert("RGB"))
                     shuffled = list(jobs)
                     rng.shuffle(shuffled)
                     for codec, variant, q in shuffled:
-                        if _STOP.is_set():
+                        if not checkpoint():
                             return
                         with _LOCK:
                             _STATE["current"] = dict(trial=trial, codec=codec, variant=variant, image=im["name"])
@@ -315,12 +351,12 @@ def _run(codecs, n_trials):
         _log(f"ERROR: {exc}")
     finally:
         with _LOCK:
-            _STATE.update(running=False, current=None)
+            _STATE.update(running=False, current=None, ended=time.time(), paused_at=None)
         JOB_LOCK.release()
         _log("benchmark stopped")
 
 
-def results(mp_min=None, mp_max=None, run_id="latest"):
+def results(mp_min=None, mp_max=None, run_id="latest", image=None):
     if not os.path.exists(DB_PATH):
         return {"exists": False, "rows": [], "points": [], "runs": [], "selection": run_id, "selected_run": None}
     con = sqlite3.connect("file:" + DB_PATH.replace("\\", "/") + "?mode=ro", uri=True)
@@ -351,11 +387,15 @@ def results(mp_min=None, mp_max=None, run_id="latest"):
         selected = (next((r["run_id"] for r in runs if r["coverage_complete"] and len(r["codecs"]) > 1), None)
                     or next((r["run_id"] for r in runs if r["coverage_complete"]), None)
                     or (runs[0]["run_id"] if runs else None)) if run_id == "latest" else run_id
+        if run_id == "complete":
+            selected = next((r["run_id"] for r in runs if r["coverage_complete"] and (image is None or any(row["image"] == image for row in groups[r["run_id"]]))), None)
         if run_id == "all":
             selected = None
         where, args = [], []
         if run_id != "all":
             where.append("run_id = ?"); args.append(selected)
+        if image is not None:
+            where.append("image = ?"); args.append(image)
         if mp_min is not None:
             where.append("mp >= ?"); args.append(float(mp_min))
         if mp_max is not None:

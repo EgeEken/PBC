@@ -55,6 +55,15 @@ def main():
         row = benchmark.evaluate(arr, codec, variant, q)
         assert row["bpp"] > 0 and row["encode_seconds"] > 0 and row["decode_seconds"] > 0, row
         assert row["mse"] >= 0
+    point = server._benchmark_point(event, source, "JPEG", "q30")
+    assert point["q"] == 30 and point["bpp"] > 0
+    compared = multipart(server._benchmark_reconstruct(event, source, "JPEG", "q30"))
+    point_meta = json.loads(compared["metadata"])
+    assert point_meta["bpp"] == point["bpp"]
+    assert abs(point_meta["mse"] - point["mse"]) < 1e-8
+    original = multipart(server._benchmark_reconstruct(event, source, "Original", ""))
+    assert np.array_equal(np.asarray(Image.open(io.BytesIO(original["preview"])).convert("RGB")), arr)
+
     for sample in (1, 2, 3, 4):
         animation, final, _ = server.demo_frames(sample)
         with Image.open(io.BytesIO(animation)) as im:

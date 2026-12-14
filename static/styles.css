@@ -378,3 +378,18 @@ input[type=range]::-moz-range-thumb{
 .comparison-track>div{height:100%;border-radius:3px}
 .match-gap{color:var(--dim);font-size:12px}
 @media(max-width:700px){.comparison-grid{grid-template-columns:1fr}.comparison-bar-row{grid-template-columns:70px minmax(0,1fr) 86px;gap:7px}.params-head{gap:10px}.preset-head{align-items:flex-start}}
+
+.comparison-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+.comparison-panel{position:relative;grid-column:span 2}
+.comparison-panel:nth-child(4),.comparison-panel:nth-child(5){grid-column:span 3}
+.comparison-dashboard{width:min(1440px,94vw)}
+.comparison-panel h3{padding-right:60px}
+.comparison-sort{position:absolute;top:15px;right:15px;background:var(--surface2);color:var(--dim);border:1px solid var(--border2);padding:5px 8px;border-radius:6px;cursor:pointer;font:11px inherit;font-family:inherit;font-size:11px}
+.comparison-sort.active{background:var(--red);border-color:var(--red);color:white}
+.comparison-bar-row{grid-template-columns:74px minmax(0,1fr) 76px;gap:8px}
+.comparison-rd-plot svg{width:100%;height:auto;max-height:215px;display:block}
+.comparison-rd-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:5px 9px;font-size:10px}
+.fixed-viewer-frame{flex:none}
+.fixed-viewer-frame img{width:100%;height:100%;max-width:none!important;max-height:none!important;object-fit:contain}
+@media(max-width:1100px){.comparison-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.comparison-panel,.comparison-panel:nth-child(4),.comparison-panel:nth-child(5){grid-column:span 1}}
+@media(max-width:700px){.comparison-grid{grid-template-columns:1fr}}

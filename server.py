@@ -14,7 +14,7 @@ from fastapi import FastAPI, File, Form, Request, UploadFile, HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse, Response, FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageDraw
 import numpy as np
 from PBC3 import PBC3, PBC3Config, preload_numba
 from PBC3_animation import animate_pbc3
@@ -116,8 +116,10 @@ def _locked_work(work, cancelled, *args):
 
 
 async def run_codec(request, work, *args):
-    if not CODEC_SLOTS.acquire(blocking=False):
-        raise HTTPException(503, "Codec queue is full. Try again shortly.")
+    while not CODEC_SLOTS.acquire(blocking=False):
+        if await request.is_disconnected():
+            return Response(status_code=499)
+        await asyncio.sleep(.15)
     cancelled = threading.Event()
     try:
         job = CODEC_WORKER.submit(_locked_work, work, cancelled, *args)
@@ -292,7 +294,7 @@ def _compress(cancelled, form, raw_bytes, queued_at):
 def demo_frames(sample):
     with Image.open(Path(_HERE) / "static" / "samples" / f"{sample}.jpg") as source:
         original = ImageOps.fit(ImageOps.exif_transpose(source).convert("RGB"), (384, 384), Image.Resampling.LANCZOS)
-    cfg = PBC3Config.high_quality(learned_filler_model_path=str(Path(_HERE) / "patch_policy.npz"), compute_final_mse=False)
+    cfg = PBC3Config.quality(learned_filler_model_path=str(Path(_HERE) / "patch_policy.npz"), compute_final_mse=False)
     result = PBC3.compress(original, cfg)
     version, body = PBC3._open_body(result.data)
     br = BitReader(body)
@@ -307,7 +309,12 @@ def demo_frames(sample):
         c, x, y, pw, ph, cell, values, _ = PBC3._read_patch(br, channel_bits, bias, version)
         ops.apply_grid(canvas[:, :, c], x, y, pw, ph, cell, values)
         frame = PBC3._canvas_to_image(canvas, color, alpha)
-        frames.append(frame.resize(original.size, Image.Resampling.BICUBIC) if frame.size != original.size else frame)
+        frame = frame.resize(original.size, Image.Resampling.BICUBIC) if frame.size != original.size else frame
+        frame = frame.convert("RGB")
+        sx, sy = frame.width / canvas.shape[1], frame.height / canvas.shape[0]
+        if i >= channels:
+            ImageDraw.Draw(frame, "RGBA").rectangle((int(x*sx), int(y*sy), max(int(x*sx), min(frame.width-1, int((x+pw)*sx)-1)), max(int(y*sy), min(frame.height-1, int((y+ph)*sy)-1))), outline=(255, 59, 65, 105), width=1)
+        frames.append(frame)
     frames[-1] = PBC3.decompress(result.data).image
     # WebP durations are milliseconds; final frame is held for one second.
     durations = [round((i+1)*4000/count)-round(i*4000/count) for i in range(count)] + [1000] if count else [5000]
@@ -538,9 +545,134 @@ def benchmark_stop():
     return pbc3_benchmark.stop()
 
 
+@app.post("/api/benchmark/pause")
+def benchmark_pause():
+    return pbc3_benchmark.pause()
+
+
+@app.post("/api/benchmark/resume")
+def benchmark_resume():
+    return pbc3_benchmark.resume()
+
+
 @app.get("/api/benchmark/results")
-def benchmark_results(mp_min: float = None, mp_max: float = None, run_id: str = "latest"):
-    return pbc3_benchmark.results(mp_min, mp_max, run_id)
+def benchmark_results(mp_min: float = None, mp_max: float = None, run_id: str = "latest", image: str = None):
+    return pbc3_benchmark.results(mp_min, mp_max, run_id, image)
+
+
+@app.get("/api/benchmark/source/{name}")
+def benchmark_source(name: str):
+    paths = {p.name: p for p in pbc3_benchmark.dataset_paths()}
+    if name not in paths:
+        raise HTTPException(404)
+    return FileResponse(paths[name])
+
+
+@app.get("/api/benchmark/jobs")
+def benchmark_jobs():
+    return {"jobs": pbc3_benchmark._jobs(None)}
+
+
+_LIVE_SOURCES = {}
+_LIVE_SOURCE_LOCK = threading.Lock()
+
+
+@app.post("/api/benchmark/live_source")
+async def live_source(image: UploadFile = File(...)):
+    raw = await read_upload(image)
+    img = await asyncio.to_thread(read_image, raw)
+    token = uuid4().hex
+    with _LIVE_SOURCE_LOCK:
+        now = time.monotonic()
+        for key in list(_LIVE_SOURCES):
+            if now - _LIVE_SOURCES[key][1] > 600:
+                del _LIVE_SOURCES[key]
+        if len(_LIVE_SOURCES) >= 4:
+            raise HTTPException(503, "Live benchmark slots are busy. Try again later.")
+        _LIVE_SOURCES[token] = (raw, now)
+    return dict(token=token, width=img.width, height=img.height)
+
+
+@app.delete("/api/benchmark/live_source/{token}")
+def release_live_source(token: str):
+    with _LIVE_SOURCE_LOCK:
+        _LIVE_SOURCES.pop(token, None)
+    return {"ok": True}
+
+
+@app.post("/api/benchmark/point")
+async def benchmark_point(request: Request, token: str = Form(...),
+                          codec: str = Form(...), variant: str = Form(...)):
+    with _LIVE_SOURCE_LOCK:
+        entry = _LIVE_SOURCES.get(token)
+        if entry is None or time.monotonic() - entry[1] > 600:
+            raise HTTPException(410, "Live source expired. Resume to upload it again.")
+        raw = entry[0]
+        _LIVE_SOURCES[token] = (raw, time.monotonic())
+    return await run_codec(request, _benchmark_point, raw, codec, variant)
+
+
+def _benchmark_config(codec, variant):
+    if codec == "PBC3" and variant in pbc3_benchmark.PBC3_PRESETS:
+        return None
+    if codec == "PNG" and variant == "lossless":
+        return 0
+    if codec in pbc3_benchmark.CODECS and codec not in ("PBC3", "PNG") and variant.startswith("q"):
+        try:
+            q = int(variant[1:])
+            if 0 <= q <= 95 and (codec != "JPEG" or q >= 1):
+                return q
+        except ValueError:
+            pass
+    raise HTTPException(400, "Invalid codec or configuration")
+
+
+def _benchmark_point(cancelled, raw, codec, variant):
+    q = _benchmark_config(codec, variant)
+    img = read_image(raw).convert("RGB")
+    arr = np.asarray(img)
+    if codec == "PBC3":
+        enc, dec, bpp, mse, psnr_value, patches, stream_hash = pbc3_benchmark._eval_pbc3(arr, variant)
+    else:
+        enc, dec, bpp, mse, psnr_value = pbc3_benchmark._eval_codec(arr, codec, q)
+        patches = stream_hash = None
+    return dict(codec=codec, variant=variant, q=q, encode_seconds=enc, decode_seconds=dec,
+                bpp=bpp, mse=mse, psnr=psnr_value, patches=patches, stream_sha256=stream_hash)
+
+
+@app.post("/api/benchmark/reconstruct")
+async def benchmark_reconstruct(request: Request, image: UploadFile = File(...),
+                                codec: str = Form(...), variant: str = Form(...)):
+    return await run_codec(request, _benchmark_reconstruct, await read_upload(image), codec, variant)
+
+
+def _benchmark_reconstruct(cancelled, raw, codec, variant):
+    img = read_image(raw).convert("RGB")
+    if codec == "Original":
+        rec = img
+        meta = {}
+        data = b""
+    else:
+        q = _benchmark_config(codec, variant)
+        t = time.perf_counter()
+        if codec == "PBC3":
+            cfg = getattr(PBC3Config, variant)(compute_final_mse=False, learned_filler_model_path=str(Path(_HERE) / "patch_policy.npz"))
+            data = PBC3.compress(img, cfg).data
+        else:
+            data = pbc3_benchmark._encode_codec_bytes(img, codec, q)
+        enc = time.perf_counter() - t
+        t = time.perf_counter()
+        if codec == "PBC3":
+            rec = PBC3.decompress(data).image.convert("RGB")
+        else:
+            with Image.open(io.BytesIO(data)) as decoded:
+                rec = decoded.convert("RGB")
+                rec.load()
+        dec = time.perf_counter() - t
+        mse = rgb_mse(img, rec)
+        meta = dict(bpp=len(data)*8/(img.width*img.height), mse=mse, psnr=psnr(mse),
+                    encode_seconds=enc, decode_seconds=dec, bytes=len(data))
+    return image_result(meta, rec, b"", "full")
 
 
 @app.get("/api/benchmark/download_db")
@@ -568,37 +700,6 @@ def benchmark_thumbnail(name):
         buf = io.BytesIO()
         im.save(buf, format="WEBP", quality=80)
         return buf.getvalue()
-
-
-@app.post("/api/benchmark/live")
-async def benchmark_live(request: Request, image: UploadFile = File(...)):
-    try:
-        img = await asyncio.to_thread(read_image, await read_upload(image))
-        arr = np.asarray(img.convert("RGB"))
-    except Exception as exc:
-        raise HTTPException(400, str(exc)) from exc
-
-    async def stream():
-        if not BENCHMARK_LOCK.acquire(blocking=False):
-            yield json.dumps({"error": "A benchmark is already running. Try again when it finishes."}) + "\n"
-            return
-        try:
-            jobs = pbc3_benchmark._jobs(None)
-            import random
-            random.Random(2003).shuffle(jobs)
-            yield json.dumps({"total": len(jobs), "width": img.width, "height": img.height}) + "\n"
-            for index, (codec, variant, q) in enumerate(jobs, 1):
-                if await request.is_disconnected():
-                    break
-                try:
-                    row = await asyncio.to_thread(pbc3_benchmark.evaluate, arr, codec, variant, q)
-                    yield json.dumps({"row": row, "done": index}) + "\n"
-                except Exception as exc:
-                    yield json.dumps({"failure": f"{codec} {variant}: {exc}", "done": index}) + "\n"
-            yield json.dumps({"complete": True}) + "\n"
-        finally:
-            BENCHMARK_LOCK.release()
-    return StreamingResponse(stream(), media_type="application/x-ndjson")
 
 
 @app.post("/api/match_codec")

@@ -1,7 +1,6 @@
 "use strict";
 
-const viewerCamera = (() => {
-  const stage = document.getElementById("viewer-stage");
+function createViewerCamera(stage) {
   let zoom = 1;
   let panX = 0;
   let panY = 0;
@@ -74,4 +73,5 @@ const viewerCamera = (() => {
       apply();
     }
   };
-})();
+}
+const viewerCamera = createViewerCamera(document.getElementById("viewer-stage"));

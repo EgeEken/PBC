@@ -45,13 +45,13 @@ window.BenchmarkPage = (() => {
       '<div class="bm-intro"><div><p class="eyebrow">PBC · Benchmarks</p><h1>Codec benchmarks</h1><p>Compare rate, reconstruction quality and CPU latency on the same images.</p></div><a class="bm-btn" href="/api/benchmark/download_db" download>↓ Download database</a></div>'+
       '<section class="bm-panel"><div class="bm-panel-heading"><h2>Benchmark database</h2><span class="bm-sub" id="db-run-label">Loading runs…</span></div>'+
       '<div class="bm-run-toolbar"><label class="bm-field bm-run-select">Result set<select id="db-run"><option value="latest">Latest complete multi-codec run</option></select></label><label class="bm-field">Min MP<input id="db-minmp" type="number" min="0" step=".1" placeholder="Any"></label><label class="bm-field">Max MP<input id="db-maxmp" type="number" min="0" step=".1" placeholder="Any"></label><button class="bm-btn" id="db-refresh">Refresh</button></div>'+
-      '<p class="bm-note" id="db-coverage"></p><details class="bm-details" open><summary>Run a new dataset benchmark</summary><div class="bm-codecs" id="db-run-codecs">'+codecChecks("db-run")+'</div><div class="bm-controls"><label class="bm-field">Trials per configuration<select id="db-trials"><option>1</option><option>2</option><option selected>3</option><option>5</option></select></label><button class="primary-btn bm-primary" id="db-start">Run benchmark →</button><button class="bm-btn" id="db-stop" disabled>Stop</button></div><p class="bm-note">New runs are appended to the database. Existing runs are retained. The run uses the bundled dataset; only one benchmark can run at a time.</p></details>'+
+      '<p class="bm-note" id="db-coverage"></p><details class="bm-details" open><summary>Run a new dataset benchmark</summary><div class="bm-codecs" id="db-run-codecs">'+codecChecks("db-run")+'</div><div class="bm-controls"><label class="bm-field">Trials per configuration<select id="db-trials"><option>1</option><option>2</option><option selected>3</option><option>5</option></select></label><button class="primary-btn bm-primary" id="db-start">Run benchmark →</button><button class="bm-btn" id="db-pause" disabled>Pause</button><button class="bm-btn" id="db-stop" disabled>Stop</button></div><p class="bm-note">New runs are appended to the database. Existing runs are retained. The run uses the bundled dataset; only one benchmark can run at a time.</p></details>'+
       '<div class="bm-progress" id="db-progress" hidden><div class="bm-progress-track"><i></i></div><p id="db-progress-text"></p></div><p class="bm-status" id="db-status" role="status"></p></section>'+
       '<section class="bm-results"><div class="bm-panel-heading"><h2>Benchmark results</h2><span class="bm-sub" id="db-count"></span></div>'+filters("db")+chartMarkup("db")+'<p class="bm-note">Speed bars average the displayed operating points; they are descriptive, not a matched-quality speed ranking. Curves use the measured points, without extrapolation. Historical runs may use different codec builds, settings and timing boundaries.</p><details class="bm-details"><summary>Measured points</summary><div id="db-table" class="bm-table-wrap"></div></details></section>'+
-      '<section class="bm-panel bm-dataset"><div class="bm-panel-heading"><h2>Benchmark dataset</h2><span class="bm-sub" id="db-dataset-count"></span></div><p>The bundled <code>hpt_data</code> collection spans natural photography, illustrations, screenshots and other images with different source resolutions, detail levels and compression histories. Results describe this development dataset, not an independent holdout.</p><div id="db-gallery" class="bm-gallery"></div></section>';
+      '<section class="bm-panel bm-dataset"><div class="bm-panel-heading"><h2>Benchmark dataset</h2><span class="bm-sub" id="db-dataset-count"></span></div><p>The bundled <code>hpt_data</code> collection spans natural photography, illustrations, screenshots and other images with different source resolutions, detail levels and compression histories.</p><div id="db-gallery" class="bm-gallery"></div></section>';
     $("view-live").innerHTML=
-      '<div class="bm-intro"><div><p class="eyebrow">PBC · Benchmarks</p><h1>Live benchmark</h1><p>Generate rate–distortion and latency curves on your own image. Results stay in this browser session.</p></div></div>'+
-      '<section class="bm-panel bm-live-input"><div class="bm-drop" id="live-drop"><input type="file" id="live-file" accept="image/*" hidden><img id="live-preview" hidden alt="Selected image"><div id="live-empty"><span class="bm-upload-icon">↥</span><strong>Drop an image, or <span>browse</span></strong><small>Up to 32 MP · 64 MiB</small></div></div><div class="bm-live-actions"><p id="live-name" class="bm-sub">No image selected</p><button class="primary-btn bm-primary" id="live-start" disabled>Run benchmark →</button><button class="bm-btn" id="live-stop" disabled>Stop</button><p class="bm-note">Tests the four PBC presets and the quality ladder for every alternative codec. One warmed measurement per operating point. Uploads are not added to the shared database.</p></div>'+
+      '<div class="bm-intro"><div><p class="eyebrow">PBC · Benchmarks</p><h1>Live benchmark</h1><p>Generate rate–distortion and latency curves on your own image.</p></div></div>'+
+      '<section class="bm-panel bm-live-input"><div class="bm-drop" id="live-drop"><input type="file" id="live-file" accept="image/*" hidden><img id="live-preview" hidden alt="Selected image"><div id="live-empty"><span class="bm-upload-icon">↥</span><strong>Drop an image, or <span>browse</span></strong><small>Up to 32 MP · 64 MiB</small></div></div><div class="bm-live-actions"><p id="live-name" class="bm-sub">No image selected</p><label class="bm-field bm-live-trials">Trials per configuration<select id="live-trials"><option>1</option><option>2</option><option selected>3</option><option>5</option></select></label><button class="primary-btn bm-primary" id="live-start" disabled>Run benchmark →</button><button class="bm-btn" id="live-pause" disabled>Pause</button><button class="bm-btn" id="live-stop" disabled>Stop</button></div>'+
       '<div class="bm-progress" id="live-progress" hidden><div class="bm-progress-track"><i></i></div><p id="live-progress-text"></p></div><p class="bm-status" id="live-status" role="status"></p></section>'+
       '<section class="bm-results"><div class="bm-panel-heading"><h2>Live results</h2><span class="bm-sub" id="live-count"></span></div>'+filters("live")+chartMarkup("live")+'<p class="bm-note">All quality metrics use source-resolution RGB reconstruction. PNG is a lossless reference. Encode timings include PBC reconstruction but exclude metric calculation, transport and quality-setting search.</p><details class="bm-details"><summary>Measured points</summary><div id="live-table" class="bm-table-wrap"></div></details></section>';
     const fullscreen=document.createElement("div");
@@ -74,6 +74,10 @@ window.BenchmarkPage = (() => {
     $("db-run").onchange=refreshResults;$("db-refresh").onclick=()=>{refreshResults();refreshStatus();};
     for(const id of ["db-minmp","db-maxmp"])$(id).onchange=refreshResults;
     $("db-start").onclick=startDatabase;
+    $("db-pause").onclick=async()=>{
+      try{await json("/api/benchmark/"+($("db-pause").textContent==="Continue"?"resume":"pause"),{method:"POST"});refreshStatus();}
+      catch(e){$("db-status").textContent=e.message;}
+    };
     $("db-stop").onclick=async()=>{try{await json("/api/benchmark/stop",{method:"POST"});refreshStatus();}catch(e){$("db-status").textContent=e.message;}};
     const drop=$("live-drop"),file=$("live-file");
     drop.onclick=()=>{if(!liveController)file.click();};
@@ -84,6 +88,12 @@ window.BenchmarkPage = (() => {
     drop.ondrop=e=>{e.preventDefault();drop.classList.remove("drag");if(!liveController)selectFile(e.dataTransfer.files[0]);};
     $("live-start").onclick=startLive;
     $("live-stop").onclick=()=>liveController?.abort();
+    $("live-pause").onclick=()=>{
+      if(!liveController)return;
+      livePaused=!livePaused;
+      $("live-pause").textContent=livePaused?"Continue":"Pause";
+    };
+    buildComparison();
   }
   async function show(key="database") {
     build();visible=true;active=key;
@@ -100,7 +110,7 @@ window.BenchmarkPage = (() => {
       render("live");
     }
   }
-  function hide(){visible=false;clearInterval(poll);poll=null;closeFs();}
+  function hide(){visible=false;clearInterval(poll);poll=null;closeFs();closeImageCompare();}
   let datasetLoaded=false;
   async function loadDataset(){
     if(datasetLoaded)return;
@@ -108,8 +118,12 @@ window.BenchmarkPage = (() => {
       const data=await json("/api/benchmark/dataset");
       $("db-dataset-count").textContent=data.count+" images";
       $("db-gallery").innerHTML=(data.images||[]).map(im=>
-        '<figure><img loading="lazy" decoding="async" src="/api/benchmark/image/'+encodeURIComponent(im.name)+'" alt="'+esc(im.name)+'"><figcaption><strong>'+esc(im.name)+'</strong><span>'+im.width+' × '+im.height+' · '+number(im.mp,2)+' MP</span></figcaption></figure>'
+        '<figure tabindex="0" role="button" data-image="'+esc(im.name)+'"><img loading="lazy" decoding="async" src="/api/benchmark/image/'+encodeURIComponent(im.name)+'" alt="'+esc(im.name)+'"><figcaption><strong>'+esc(im.name)+'</strong><span>'+im.width+' × '+im.height+' · '+number(im.mp,2)+' MP</span></figcaption></figure>'
       ).join("");
+      $("db-gallery").querySelectorAll("[data-image]").forEach(card=>{
+        card.onclick=()=>loadDatasetImage(card.dataset.image);
+        card.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();card.click();}};
+      });
       datasetLoaded=true;
     }catch(e){$("db-dataset-count").textContent="Dataset unavailable";}
   }
@@ -151,6 +165,12 @@ window.BenchmarkPage = (() => {
       return p;
     });
   }
+  function clock(seconds){
+    if(!Number.isFinite(seconds))return "–:–:–";
+    const n=Math.max(0,Math.floor(seconds));
+    return [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(v=>String(v).padStart(2,"0")).join(":");
+  }
+  const elapsedLabel=(elapsed,total)=>clock(elapsed)+" / ~"+clock(total==null?NaN:total);
   function progress(prefix,done,total,text){
     const p=$(prefix+"-progress");p.hidden=false;
     p.querySelector("i").style.width=(total?Math.min(100,done/total*100):0)+"%";
@@ -163,9 +183,10 @@ window.BenchmarkPage = (() => {
     try{
       const s=await json("/api/benchmark/status");
       $("db-start").disabled=!!s.running;$("db-stop").disabled=!s.running;
+      $("db-pause").disabled=!s.running;$("db-pause").textContent=s.paused?"Continue":"Pause";
       if(s.running){
         progress("db",s.done||0,s.total,(s.done||0)+" / "+(s.total||"…")+" · "+(s.current?[LABELS[s.current.codec]||s.current.codec,s.current.variant,s.current.image].filter(Boolean).join(" · "):"Preparing"));
-        $("db-status").textContent="Benchmark running"+(s.run_id?" · "+s.run_id:"");
+        $("db-status").textContent=(s.paused?(s.paused_at?"Benchmark paused":"Pausing after current measurement"):"Benchmark running")+" · "+elapsedLabel(s.elapsed,s.eta_total)+(s.run_id?" · "+s.run_id:"");
       }else{
         $("db-progress").hidden=!wasRunning;
         if(wasRunning){progress("db",s.done||0,s.total,(s.done||0)+" / "+(s.total||"…")+" · finished");if(s.run_id&&!Array.from($("db-run").options).some(o=>o.value===s.run_id))$("db-run").add(new Option(s.run_id,s.run_id));if(s.run_id)$("db-run").value=s.run_id;refreshResults();}
@@ -185,11 +206,34 @@ window.BenchmarkPage = (() => {
       wasRunning=true;refreshStatus();
     }catch(e){$("db-status").textContent=e.message;$("db-start").disabled=false;}
   }
-  let selectedFile=null;
+  let selectedFile=null, livePaused=false, selectionId=0;
+  async function loadDatasetImage(name){
+    if(liveController){toast("Stop the current live benchmark first.");return;}
+    const seq=++selectionId;
+    await show("live");
+    if(seq!==selectionId)return;
+    $("live-start").disabled=true;
+    $("live-status").textContent="Loading "+name+"…";
+    try{
+      const [res,data]=await Promise.all([fetch("/api/benchmark/source/"+encodeURIComponent(name)),json("/api/benchmark/results?"+new URLSearchParams({run_id:"complete",image:name}))]);
+      if(!res.ok)throw Error("Could not load source image");
+      const blob=await res.blob();
+      if(seq!==selectionId)return;
+      selectFile(new File([blob],name,{type:blob.type}));
+      state.live.rows=data.rows||[];state.live.points=aggregate(state.live.rows);
+      $("live-status").textContent=state.live.rows.length?"Loaded "+state.live.rows.length+" measurements from "+data.selected_run:"No complete database benchmark yet. Run to measure this image.";
+      render("live");
+    }catch(e){if(seq===selectionId)$("live-status").textContent=e.message;}
+  }
   function selectFile(file){
     if(!file)return;
     if(file.size>64*1024*1024){$("live-status").textContent="File exceeds 64 MiB.";return;}
+    ++selectionId;
     selectedFile=file;
+    state.live.rows=[];state.live.points=[];
+    $("live-progress").hidden=true;
+    $("live-progress").classList.remove("complete");$("live-status").classList.remove("complete");
+    if(visible&&active==="live")render("live");
     if(livePreviewUrl)URL.revokeObjectURL(livePreviewUrl);
     livePreviewUrl=URL.createObjectURL(file);
     $("live-preview").src=livePreviewUrl;$("live-preview").hidden=false;$("live-empty").hidden=true;
@@ -198,43 +242,131 @@ window.BenchmarkPage = (() => {
   }
   async function startLive(){
     if(!selectedFile||liveController)return;
-    const ctrl=new AbortController();liveController=ctrl;
-    $("live-start").disabled=true;$("live-stop").disabled=false;
+    const ctrl=new AbortController();liveController=ctrl;livePaused=false;
+    const source=selectedFile, trials=+$("live-trials").value;
+    $("live-start").disabled=true;$("live-stop").disabled=false;$("live-pause").disabled=false;$("live-pause").textContent="Pause";$("live-trials").disabled=true;
+    $("live-progress").classList.remove("complete");$("live-status").classList.remove("complete");
     state.live.rows=[];state.live.points=[];render("live");
-    let total=0,done=0,failures=[],complete=false;
-    progress("live",0,0,"Preparing image…");
-    $("live-status").textContent="Running…";
+    let total=0,done=0,failures=[],token=null,complete=false,pausedAt=null,pausedMs=0,current="Preparing image";
+    const started=performance.now();
+    const update=()=>{
+      const elapsed=(performance.now()-started-pausedMs-(pausedAt===null?0:performance.now()-pausedAt))/1000;
+      progress("live",done,total,done+" / "+(total||"…")+" · "+current);
+      $("live-status").textContent=(livePaused?(pausedAt===null?"Pausing after current measurement":"Benchmark paused"):"Benchmark running")+" · "+elapsedLabel(elapsed,done?elapsed*total/done:NaN);
+    };
+    const timer=setInterval(update,500);update();
+    async function upload(){
+      const fd=new FormData();fd.append("image",source);
+      const r=await json("/api/benchmark/live_source",{method:"POST",body:fd,signal:ctrl.signal});
+      token=r.token;$("live-name").textContent=source.name+" · "+r.width+" × "+r.height;
+    }
     try{
-      const fd=new FormData();fd.append("image",selectedFile);
-      const res=await fetch("/api/benchmark/live",{method:"POST",body:fd,signal:ctrl.signal});
-      if(!res.ok)throw Error(await res.text());
-      const reader=res.body.getReader(),decoder=new TextDecoder();let buf="";
-      function receive(line){
-        if(!line)return;
-        const obj=JSON.parse(line);
-        if(obj.error)throw Error(obj.error);
-        if(obj.total){total=obj.total;$("live-name").textContent=selectedFile.name+" · "+obj.width+" × "+obj.height;}
-        if(obj.row){state.live.rows.push(obj.row);state.live.points=aggregate(state.live.rows);}
-        if(obj.failure)failures.push(obj.failure);
-        if(obj.done)done=obj.done;
-        if(obj.complete)complete=true;
-        progress("live",done,total,done+" / "+(total||"…")+" · "+(obj.row?(LABELS[obj.row.codec]||obj.row.codec)+" "+obj.row.variant:""));
-        if(!liveRenderTimer)liveRenderTimer=setTimeout(()=>{liveRenderTimer=null;if(visible&&active==="live")render("live");},250);
+      const {jobs}=await json("/api/benchmark/jobs",{signal:ctrl.signal});
+      total=jobs.length*trials;await upload();
+      for(let trial=1;trial<=trials;trial++){
+        const order=jobs.slice();
+        for(let i=order.length-1;i>0;i--){const k=Math.floor(Math.random()*(i+1));[order[i],order[k]]=[order[k],order[i]];}
+        for(const [codec,variant] of order){
+          if(livePaused){
+            pausedAt=performance.now();
+            while(livePaused&&!ctrl.signal.aborted)await new Promise(r=>setTimeout(r,200));
+            pausedMs+=performance.now()-pausedAt;pausedAt=null;
+          }
+          if(ctrl.signal.aborted)throw new DOMException("Stopped","AbortError");
+          current=LABELS[codec]+" "+variant+" · trial "+trial+"/"+trials;update();
+          try{
+            const measure=()=>{const fd=new FormData();fd.append("token",token);fd.append("codec",codec);fd.append("variant",variant);return fetch("/api/benchmark/point",{method:"POST",body:fd,signal:ctrl.signal});};
+            let res=await measure();
+            if(res.status===410){await upload();res=await measure();}
+            if(!res.ok)throw Error(await res.text());
+            const row=await res.json();row.trial=trial;state.live.rows.push(row);
+          }catch(e){if(ctrl.signal.aborted)throw e;failures.push(current+": "+e.message);}
+          done++;state.live.points=aggregate(state.live.rows);
+          if(visible&&active==="live")render("live");update();
+        }
       }
-      while(true){
-        const {value,done:end}=await reader.read();
-        if(end)break;
-        buf+=decoder.decode(value,{stream:true});
-        let nl;while((nl=buf.indexOf("\n"))>=0){receive(buf.slice(0,nl));buf=buf.slice(nl+1);}
-      }
-      if(buf.trim())receive(buf.trim());
-      $("live-status").textContent=(complete?"Finished":"Interrupted")+" · "+state.live.rows.length+" measured points"+(failures.length?" · "+failures.length+" failed: "+failures.slice(0,3).join("; "):"");
+      complete=failures.length===0;
+      const elapsed=(performance.now()-started-pausedMs)/1000;
+      $("live-status").textContent=(complete?"Finished":"Finished with errors")+" · "+state.live.rows.length+" measurements · "+clock(elapsed)+(failures.length?" · "+failures.length+" failed: "+failures.slice(0,3).join("; "):"");
+      $("live-progress").classList.toggle("complete",complete);$("live-status").classList.toggle("complete",complete);
+      progress("live",done,total,done+" / "+total);
     }catch(e){$("live-status").textContent=ctrl.signal.aborted?"Stopped; partial results retained.":e.message;}
     finally{
-      clearTimeout(liveRenderTimer);liveRenderTimer=null;liveController=null;
-      $("live-start").disabled=!selectedFile;$("live-stop").disabled=true;
+      clearInterval(timer);liveController=null;livePaused=false;
+      if(token)fetch("/api/benchmark/live_source/"+token,{method:"DELETE"}).catch(()=>{});
+      $("live-start").disabled=!selectedFile;$("live-stop").disabled=true;$("live-pause").disabled=true;$("live-pause").textContent="Pause";$("live-trials").disabled=false;
       if(visible&&active==="live")render("live");
     }
+  }
+
+  let compareCamera, compareSource, compareGeneration=0;
+  const compareSides={left:{},right:{}};
+  function buildComparison(){
+    const modal=document.createElement("div");modal.id="bm-image-compare";modal.className="viewer bm-image-compare";modal.hidden=true;
+    modal.innerHTML='<button class="viewer-close" id="bm-image-close" aria-label="Close">×</button><h2>Image comparison</h2><div id="bm-image-stage" class="viewer-stage bm-image-stage">'+["left","right"].map(side=>'<section class="bm-image-side"><div class="bm-image-select"><select id="bm-'+side+'-codec" aria-label="'+side+' codec"></select><select id="bm-'+side+'-variant" aria-label="'+side+' configuration"></select></div><div class="viewer-img-frame" id="bm-'+side+'-frame"><img draggable="false" alt="" hidden><span class="bm-image-loading">Loading…</span></div><p class="bm-image-stats" id="bm-'+side+'-stats"></p></section>').join("")+'</div><p class="bm-note">Scroll to zoom · drag to pan · views are synchronized</p>';
+    document.body.append(modal);
+    compareCamera=createViewerCamera($("bm-image-stage"));
+    $("bm-image-close").onclick=closeImageCompare;
+    modal.onclick=e=>{if(e.target===modal)closeImageCompare();};
+    window.addEventListener("keydown",e=>{if(e.key==="Escape"&&!modal.hidden){e.stopImmediatePropagation();closeImageCompare();}},{capture:true});
+    for(const side of ["left","right"]){
+      const codec=$("bm-"+side+"-codec");
+      codec.replaceChildren(...["Original",...CODECS].map(c=>new Option(LABELS[c]||c,c)));
+      codec.onchange=()=>{fillVariants(side);loadComparisonSide(side);};
+      $("bm-"+side+"-variant").onchange=()=>loadComparisonSide(side);
+    }
+  }
+  function fillVariants(side,variant){
+    const codec=$("bm-"+side+"-codec").value,select=$("bm-"+side+"-variant");
+    let options=codec==="Original"?[""]:codec==="PBC3"?["compression","balanced","quality","high_quality"]:codec==="PNG"?["lossless"]:Array.from({length:codec==="JPEG"?95:96},(_,i)=>"q"+(i+(codec==="JPEG"?1:0)));
+    select.replaceChildren(...options.map(v=>new Option(v.replaceAll("_"," "),v)));
+    select.hidden=codec==="Original";
+    select.value=options.includes(variant)?variant:codec==="PBC3"?"quality":options[0];
+  }
+  async function openImageCompare(codec,variant){
+    if(!selectedFile)return;
+    closeFs();closeImageCompare();
+    compareSource=selectedFile;
+    const modal=$("bm-image-compare");modal.hidden=false;
+    const sourceImage=new Image(),url=URL.createObjectURL(compareSource);
+    sourceImage.src=url;
+    const gen=++compareGeneration;
+    try{await sourceImage.decode();}catch(e){if(gen===compareGeneration)closeImageCompare();return;}finally{URL.revokeObjectURL(url);}
+    if(gen!==compareGeneration)return;
+    compareCamera.reset();
+    const scale=Math.min(innerWidth*.43/sourceImage.naturalWidth,innerHeight*.63/sourceImage.naturalHeight);
+    for(const side of ["left","right"]){
+      const frame=$("bm-"+side+"-frame");
+      frame.style.width=Math.max(1,sourceImage.naturalWidth*scale)+"px";frame.style.height=Math.max(1,sourceImage.naturalHeight*scale)+"px";
+      $("bm-"+side+"-codec").value=side==="left"?"Original":codec;
+      fillVariants(side,side==="right"?variant:null);
+      loadComparisonSide(side);
+    }
+  }
+  async function loadComparisonSide(side){
+    const state=compareSides[side],frame=$("bm-"+side+"-frame"),img=frame.querySelector("img"),loader=frame.querySelector("span");
+    state.ctrl?.abort();if(state.url)URL.revokeObjectURL(state.url);state.url=null;
+    const ctrl=new AbortController();state.ctrl=ctrl;
+    const codec=$("bm-"+side+"-codec").value,variant=$("bm-"+side+"-variant").value,source=compareSource;
+    img.hidden=true;img.removeAttribute("src");loader.hidden=false;loader.textContent="Loading…";$("bm-"+side+"-stats").textContent="";
+    try{
+      const fd=new FormData();fd.append("image",source);fd.append("codec",codec);fd.append("variant",variant);
+      const res=await fetch("/api/benchmark/reconstruct",{method:"POST",body:fd,signal:ctrl.signal});
+      if(!res.ok)throw Error(await res.text());
+      const parts=await res.formData(),meta=JSON.parse(parts.get("metadata"));
+      if(ctrl.signal.aborted)return;
+      const url=URL.createObjectURL(parts.get("preview"));state.url=url;img.src=url;
+      await img.decode();if(ctrl.signal.aborted)return;
+      img.hidden=false;loader.hidden=true;
+      $("bm-"+side+"-stats").textContent=codec==="Original"?"Original":number(meta.bpp,5)+" bpp · MSE "+number(meta.mse,2)+" · Encode "+fmtTime(meta.encode_seconds)+" · Decode "+fmtTime(meta.decode_seconds);
+    }catch(e){if(!ctrl.signal.aborted)loader.textContent="Could not load reconstruction";}
+  }
+  function closeImageCompare(){
+    ++compareGeneration;
+    const modal=$("bm-image-compare");if(!modal)return;
+    modal.hidden=true;compareCamera?.reset();
+    for(const side of ["left","right"]){const s=compareSides[side];s.ctrl?.abort();if(s.url)URL.revokeObjectURL(s.url);s.url=null;const img=$("bm-"+side+"-frame").querySelector("img");img.hidden=true;img.removeAttribute("src");}
+    compareSource=null;
   }
   function plot(key,def,el){
     const s=state[key],points=s.points.filter(p=>s.show.has(p.codec));
@@ -251,10 +383,13 @@ window.BenchmarkPage = (() => {
     }else{
       const traces=CODECS.filter(c=>points.some(p=>p.codec===c)).map(c=>{
         const pts=points.filter(p=>p.codec===c&&Number.isFinite(p[def.x])&&Number.isFinite(p[s.metric])).sort((a,b)=>a[def.x]-b[def.x]);
-        return {type:"scatter",mode:"lines+markers",name:LABELS[c],x:pts.map(p=>p[def.x]),y:pts.map(p=>p[s.metric]),line:{color:COLORS[c],width:2},marker:{color:COLORS[c],size:7},text:pts.map(p=>esc(LABELS[c]+" · "+p.variant)+"<br>PSNR "+number(p.psnr,2)+" dB · MSE "+number(p.mse,2)+"<br>"+number(p.bpp,5)+" bpp<br>Encode "+fmtTime(p.encode_seconds)+" · decode "+fmtTime(p.decode_seconds)+"<br>"+p.images+" image(s)"),hovertemplate:"%{text}<extra></extra>"};
+        return {type:"scatter",mode:"lines+markers",name:LABELS[c],customdata:pts.map(p=>[p.codec,p.variant]),x:pts.map(p=>p[def.x]),y:pts.map(p=>p[s.metric]),line:{color:COLORS[c],width:2},marker:{color:COLORS[c],size:7},text:pts.map(p=>esc(LABELS[c]+" · "+p.variant)+"<br>PSNR "+number(p.psnr,2)+" dB · MSE "+number(p.mse,2)+"<br>"+number(p.bpp,5)+" bpp<br>Encode "+fmtTime(p.encode_seconds)+" · decode "+fmtTime(p.decode_seconds)+(key==="database"?"<br>"+p.images+" images":"")),hovertemplate:"%{text}<extra></extra>"};
       });
       const bitrate=def.x==="bpp",title=bitrate?"bits / pixel":def.x==="encode_seconds"?"encode seconds":"decode seconds";
-      Plotly.react(el,traces,{...layout,xaxis:axis(title,bitrate?s.logRate:s.logTime),yaxis:axis(s.metric==="psnr"?"PSNR (dB)":"MSE",false)},opts);
+      Plotly.react(el,traces,{...layout,xaxis:axis(title,bitrate?s.logRate:s.logTime),yaxis:axis(s.metric==="psnr"?"PSNR (dB)":"MSE",false)},opts).then(()=>{
+        el.removeAllListeners?.("plotly_click");
+        if(key==="live")el.on("plotly_click",e=>{const data=e.points[0]?.customdata;if(data)openImageCompare(...data);});
+      });
     }
   }
   function render(key){
