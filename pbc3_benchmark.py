@@ -47,6 +47,8 @@ CODECS = ("PBC3", "JPEG", "JPEG2000", "WEBP", "JXL", "AVIF", "PNG")
 
 JOB_LOCK = threading.Lock()
 MEASURE_LOCK = threading.Lock()
+INTERACTIVE_PENDING = 0
+PENDING_LOCK = threading.Lock()
 _LOCK = threading.Lock()
 _STOP = threading.Event()
 _RESUME = threading.Event()
@@ -341,6 +343,10 @@ def _run(codecs, n_trials):
                         with _LOCK:
                             _STATE["current"] = dict(trial=trial, codec=codec, variant=variant, image=im["name"])
                         try:
+                            while INTERACTIVE_PENDING:
+                                if not checkpoint():
+                                    return
+                                time.sleep(.05)
                             r = evaluate(arr, codec, variant, q)
                             _insert(con, (time.time(), run_id, trial, codec, variant, q, im["name"], im["mp"],
                                          r["encode_seconds"], r["decode_seconds"], r["bpp"], r["mse"], r["psnr"], r["patches"], r["stream_sha256"]))

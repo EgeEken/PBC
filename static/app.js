@@ -6,7 +6,8 @@ const SLOTS = [
   {y:-380,op:0,scale:.85,z:1}, {y:-185,op:.5,scale:.92,z:2}
 ];
 const pairs = [], demoCache = new Map();
-let randomPending=false;
+let randomPending=false, randomRetryAt=0;
+const randomBuffer=[];
 let offset = 0, firstCycle = true, landingActive = true, demoTimer, demoGeneration = 0;
 const cycleFill = document.getElementById("cycle-fill");
 const rosterNote = document.getElementById("roster-note");
@@ -35,27 +36,31 @@ function assignSample(p, sequence) {
   p.sequence=sequence;
   p.sample=sequence%4+1;
   if(p.sourceUrl)URL.revokeObjectURL(p.sourceUrl);
-  p.sourceUrl=null;p.randomAssets=null;p.randomRequest=null;p.randomLocked=false;
+  p.sourceUrl=null;p.randomAssets=null;
   p.src.onerror=()=>{p.src.onerror=null;p.src.src="/samples/"+p.sample+".jpg";};
   p.src.src="/demo/"+p.sample+"-source.webp";
   setDemoImage(p,null);
 }
-function prepareRandom(p){
-  if(p.sequence<4 || p.randomRequest || randomPending)return p.randomRequest;
+function prepareRandom(){
+  if(!liveLanding() || randomPending || randomBuffer.length>=2 || Date.now()<randomRetryAt)return;
   randomPending=true;
-  const sequence=p.sequence;
   const seed=Math.floor(Math.random()*2147483647);
-  p.randomRequest=fetch("/api/random_demo/"+seed,{signal:AbortSignal.timeout(9000)}).then(async response=>{
-    if(!response.ok)return;
+  fetch("/api/random_demo/"+seed,{signal:AbortSignal.timeout(60000)}).then(async response=>{
+    if(!response.ok)throw Error("Random photo HTTP "+response.status);
     const parts=await response.formData();
     const assets={animation:parts.get("animation"),final:parts.get("final"),source:parts.get("source")};
-    if(p.sequence!==sequence || p.randomLocked || !assets.animation || !assets.final || !assets.source)return;
-    const url=URL.createObjectURL(assets.source),image=new Image();image.src=url;
-    try{await image.decode();}catch(e){URL.revokeObjectURL(url);return;}
-    if(p.sequence!==sequence || p.randomLocked){URL.revokeObjectURL(url);return;}
-    p.randomAssets=assets;p.sourceUrl=url;p.src.src=url;
-  }).catch(()=>{}).finally(()=>{randomPending=false;});
-  return p.randomRequest;
+    if(!assets.animation||!assets.final||!assets.source)throw Error("Invalid random demo response");
+    randomBuffer.push(assets);
+  }).catch(e=>{randomRetryAt=Date.now()+5000;console.warn("[PBC random demo]",e.message);})
+    .finally(()=>{randomPending=false;});
+}
+async function applyRandom(p){
+  if(p.sequence<4||p.randomAssets||!randomBuffer.length)return;
+  const assets=randomBuffer.shift(),url=URL.createObjectURL(assets.source),image=new Image();
+  image.src=url;
+  try{await image.decode();}catch(e){URL.revokeObjectURL(url);return;}
+  if(p.sourceUrl)URL.revokeObjectURL(p.sourceUrl);
+  p.randomAssets=assets;p.sourceUrl=url;p.src.src=url;
 }
 function layoutAll() {
   pairs.forEach(p => {
@@ -78,15 +83,12 @@ async function playRoster() {
   if (!liveLanding()) return;
   const gen = demoGeneration, p = activePair();
   try {
-    // Prefetch up to two cycles ahead, with at most one online request in flight.
     const next = pairs.find(x=>role(x)===1);
-    const upcoming=[next,pairs.find(x=>role(x)===2)].find(x=>x.sequence>=4&&!x.randomRequest);
-    if(upcoming)prepareRandom(upcoming);
-    if(p.randomRequest)await Promise.race([p.randomRequest,new Promise(r=>setTimeout(r,350))]);
+    // Keep completed online assets across carousel rotations instead of discarding late responses.
+    if(offset>=1)prepareRandom();
+    if(p.sequence>=4)await applyRandom(p);
     if(gen!==demoGeneration || !liveLanding())return;
     const assets=p.randomAssets;
-    // Freeze the source/result pairing for this entire playback.
-    if(!assets && p.sequence>=4){p.randomLocked=true;}
     const animation = assets?.animation || await demoAsset(p.sample,"animation");
     const still = assets?.final || await demoAsset(p.sample,"final");
     if (gen!==demoGeneration || !liveLanding()) return;
@@ -657,8 +659,7 @@ function addToRegistry(d) {
   document.getElementById("reg-count").textContent = registry.length;
   document.getElementById("registry-empty").hidden=true;
   grid.prepend(card(d));
-  // Fetch the lossless full-size reconstruction before a visitor opens it.
-  if(!d.preview_is_full_size)setTimeout(()=>{if(!d.deleted)loadViewerImage(d);},0);
+  // Full-resolution decode is requested only when the viewer is opened.
 }
 
 function renderRegistry() {

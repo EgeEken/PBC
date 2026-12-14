@@ -117,6 +117,16 @@ def _locked_work(work, cancelled, *args):
 
 
 async def run_codec(request, work, *args):
+    with pbc3_benchmark.PENDING_LOCK:
+        pbc3_benchmark.INTERACTIVE_PENDING += 1
+    try:
+        return await _run_codec(request, work, *args)
+    finally:
+        with pbc3_benchmark.PENDING_LOCK:
+            pbc3_benchmark.INTERACTIVE_PENDING -= 1
+
+
+async def _run_codec(request, work, *args):
     while not CODEC_SLOTS.acquire(blocking=False):
         if await request.is_disconnected():
             return Response(status_code=499)
@@ -257,7 +267,11 @@ def _compress(cancelled, form, raw_bytes, queued_at):
                   "q_init": (0, 1), "q_start": (0, 1), "q_end": (0, 1), "quality_target_mae": (0, 50)}
         if any(not lo <= getattr(config, key) <= hi for key, (lo, hi) in bounds.items()):
             raise ValueError("Compression parameters outside the supported range")
+        cpu_start = time.thread_time()
+        wall_start = time.perf_counter()
         result = PBC3.compress(img, config=config)
+        encode_cpu_seconds = time.thread_time() - cpu_start
+        encode_wall_seconds = time.perf_counter() - wall_start
         if cancelled.is_set():
             return Response(status_code=499)
     except Exception as exc:
@@ -285,9 +299,11 @@ def _compress(cancelled, form, raw_bytes, queued_at):
         "encode_seconds": result.encode_seconds,
         "time_seconds": result.encode_seconds,
         "stage_timings": stages,
+        "encode_cpu_seconds": encode_cpu_seconds,
+        "encode_wall_seconds": encode_wall_seconds,
         "params": {"mode": mode, **{k: (list(v) if isinstance(v, tuple) else v) for k, v in kwargs.items()}},
     }, reconstructed, result.data, form.get("delivery"), mark)
-    print(f"[compress] encode={result.encode_seconds:.3f}s  stages={stages}", flush=True)
+    print(f"[compress] encode={result.encode_seconds:.3f}s cpu={encode_cpu_seconds:.3f}s wall={encode_wall_seconds:.3f}s stages={stages}", flush=True)
     return response
 
 
@@ -354,7 +370,7 @@ def _random_demo(seed):
         raise HTTPException(503, "Random preview busy")
     try:
         # Never contend with the dataset benchmark or wait in the interactive codec queue.
-        if BENCHMARK_LOCK.locked() or pbc3_benchmark.MEASURE_LOCK.locked():
+        if BENCHMARK_LOCK.locked() or pbc3_benchmark.INTERACTIVE_PENDING or pbc3_benchmark.MEASURE_LOCK.locked():
             raise HTTPException(503, "Codec busy")
         urls = (
             f"https://loremflickr.com/384/384/{_RANDOM_TOPICS[seed % len(_RANDOM_TOPICS)]}?lock={seed}",
@@ -373,14 +389,17 @@ def _random_demo(seed):
                         continue
                     original = ImageOps.fit(ImageOps.exif_transpose(source).convert("RGB"), (384, 384), Image.Resampling.LANCZOS)
                 break
-            except Exception:
+            except Exception as exc:
+                print(f"[random demo] provider failed: {type(exc).__name__}: {exc}", flush=True)
                 continue
         if original is None:
             raise HTTPException(502, "Photo providers unavailable")
-        if BENCHMARK_LOCK.locked() or not pbc3_benchmark.MEASURE_LOCK.acquire(blocking=False):
+        if BENCHMARK_LOCK.locked() or pbc3_benchmark.INTERACTIVE_PENDING or not pbc3_benchmark.MEASURE_LOCK.acquire(blocking=False):
             raise HTTPException(503, "Codec busy")
         try:
+            start = time.perf_counter()
             assets = render_demo_frames(original)
+            print(f"[random demo] rendered in {time.perf_counter()-start:.3f}s", flush=True)
         finally:
             pbc3_benchmark.MEASURE_LOCK.release()
         boundary = uuid4().hex
@@ -864,6 +883,22 @@ def _startup():
     PBC3.decompress(PBC3.compress(sample, PBC3Config.high_quality(learned_filler_model_path=os.path.join(_HERE, "patch_policy.npz"), compute_final_mse=False)).data)
     print("[startup] done.", flush=True)
     print(f"[startup] BOOT_ID={BOOT_ID}", flush=True)
+
+
+@app.get("/api/performance")
+def performance():
+    stats = {}
+    for name in ("cpu.max", "cpu.stat", "cpu.pressure", "memory.current", "memory.max", "memory.events"):
+        try:
+            stats[name] = Path("/sys/fs/cgroup", name).read_text().strip()
+        except OSError:
+            pass
+    idle = _RANDOM_DEMO_SLOT.acquire(blocking=False)
+    if idle:
+        _RANDOM_DEMO_SLOT.release()
+    return {"boot_id": BOOT_ID, "interactive_pending": pbc3_benchmark.INTERACTIVE_PENDING,
+            "codec_busy": pbc3_benchmark.MEASURE_LOCK.locked(), "benchmark_running": pbc3_benchmark.status()["running"],
+            "random_demo_busy": not idle, "cgroup": stats}
 
 
 @app.get("/api/health")
