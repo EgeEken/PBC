@@ -405,3 +405,5 @@ input[type=range]::-moz-range-thumb{
 @media(max-width:700px){#viewer .viewer-caption:not([hidden]){height:7em;min-height:7em;max-height:7em}}
 
 .experimental-hold{color:var(--hc);border-color:var(--hc)}.experimental-hold.holding{background:var(--hc);color:#111;border-color:var(--hc)}.compare-codec-row .chip:disabled{opacity:.35;cursor:not-allowed}#full-comparison{order:99}
+
+.compare-codecs{display:flex;flex-direction:column;gap:.35rem}.compare-codec-row{display:flex;gap:.35rem;flex-wrap:wrap;align-items:center}

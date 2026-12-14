@@ -703,12 +703,13 @@ function card(d) {
     ? `<span class="fs-btn" style="left:8px;right:auto;width:auto;padding:0 8px;opacity:1;color:var(--red);font-size:9px;letter-spacing:.12em;text-transform:uppercase;cursor:default">decoded</span>`
     : "";
 
-  const remaining=CODEC_ORDER.filter(k=>!d[k+"_image"]);
-  const compareBlock=(!d.decoded && d.original_image && remaining.length)
-    ? '<div class="compare-codecs"><span class="k">Compare to:</span><div class="compare-codec-row" style="flex-wrap:wrap">'+remaining.map(k=>{
+  const compareRows=[["jpeg","jp2","webp"],["jxl","avif"],["pulse","jpeg_ai","vvc"]]
+    .map(row=>row.filter(k=>!d[k+"_image"])).filter(row=>row.length);
+  const compareBlock=(!d.decoded && d.original_image && compareRows.length)
+    ? '<div class="compare-codecs"><span class="k">Compare to:</span>'+compareRows.map(row=>'<div class="compare-codec-row">'+row.map(k=>{
       const info=registryAvailability[EXPERIMENTAL_REGISTRY[k]], disabled=!!EXPERIMENTAL_REGISTRY[k]&&!info?.ready;
       return '<button class="chip" data-act="cmp-'+k+'" style="color:'+CODEC_COLOR[k]+';border-color:'+CODEC_COLOR[k]+'" '+(disabled?'disabled title="Codec unavailable in this deployment"':'')+'>'+CODEC_LABEL[k]+'</button>';
-    }).join("")+'</div></div>' : "";
+    }).join("")+'</div>').join("")+'</div>' : "";
   const haveAnim = !!d.animation_url;
   const animBlock = d.pbcBlob
     ? `<div class="foot-row">
@@ -776,10 +777,21 @@ async function compareCodec(d, codec, btn) {
   const previous=comparisonQueue;
   let release;
   comparisonQueue=new Promise(resolve=>{release=resolve;});
+  const queuedAt=performance.now();
+  let startedAt=null;
+  const updateElapsed=()=>{
+    const seconds=Math.floor((performance.now()-(startedAt??queuedAt))/1000);
+    const elapsed=[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(v=>String(v).padStart(2,"0")).join(":");
+    setJobMeta(job,(startedAt===null?"Queued · ":"Matching · ")+elapsed);
+  };
+  updateElapsed();
+  const timer=setInterval(updateElapsed,1000);
   try {
     await previous;
     if(d.deleted){setJobState(job,"done","Cancelled");return;}
+    startedAt=performance.now();
     setJobState(job,"run",label+" matching…");
+    updateElapsed();
     const fd=new FormData();
     fd.append("image",await (await fetch(d.original_image)).blob(),"original");
     fd.append("pbc",d.pbcBlob,"image.pbc");
@@ -809,7 +821,7 @@ async function compareCodec(d, codec, btn) {
     toast(label+" comparison failed");
     console.error(e);
     btn.disabled=false;btn.textContent=label;
-  } finally {release();d[codec+"_busy"]=false;if(!d.deleted)grid.querySelector('[data-result-id="'+d.id+'"]')?.replaceWith(card(d));finishJob(job);}
+  } finally {clearInterval(timer);release();d[codec+"_busy"]=false;if(!d.deleted)grid.querySelector('[data-result-id="'+d.id+'"]')?.replaceWith(card(d));finishJob(job);}
 }
 
 /* ============================================================

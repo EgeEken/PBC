@@ -79,3 +79,6 @@ The Docker environment pins Python 3.13.5, NumPy 2.3.5, Pillow 12.3.0, Numba 0.6
 - Added base smoke test for experimental registry routing with mocked codec output; native smoke tests still determine actual availability. Performance endpoint exposes CPU model/optimized ISA support, and compression toast shows CPU time, wall time and queue time. No changes to canonical PBC sources.
 
 Random-demo downloads are cancelled when leaving the landing page. Server-side replay generation checks for disconnects and yields at frame boundaries when interactive codec work is pending. An already-running native codec call or WebP save cannot be preempted. PULSE active backend is displayed in the benchmark availability line.
+
+## Registry layout follow-up
+Restore the original two comparison-chip rows (JPEG/JPEG2000/WebP; JPEG XL/AVIF) with PULSE/JPEG AI/VVC in a separate third row. Show elapsed queue or matching time in each comparison notification rather than an indefinite waiting label. No changes to queue order, matching algorithm, timeouts, codec settings or database.
