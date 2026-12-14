@@ -53,6 +53,19 @@ check_codec() {
   fi
 }
 check_codec PULSE install_pulse
+# Build the paper's CPU deployment only when the build host exposes its required ISA.
+# A failed native build never replaces the validated portable backend.
+if python -c 'import json; assert json.load(open("/opt/pbc-experimental/PULSE.json"))["ready"]; import experimental_codecs as c; assert c.cpu_info()["pulse_optimized_supported"]'; then
+  (
+    cd "$root/GenCodec/PULSE" &&
+    "$root/pulse-env/bin/python" -m pip install --no-cache-dir -r requirements-deploy.txt pybind11 &&
+    sed -i 's/-march=native/-march=x86-64-v4", "-mavx512bf16", "-mavx512vnni/' deployment/cpu_amd_epyc_9v84_single_thread/cpp/setup.py &&
+    "$root/pulse-env/bin/python" -m deployment.cpu_amd_epyc_9v84_single_thread.build_extension --size base --jobs 1 &&
+    cd /app && python experimental/smoke.py PULSE optimized
+  ) || printf '{"ready":false,"reason":"Optimized PULSE build or smoke failed; portable backend retained"}\n' > "$root/PULSE_OPT.json"
+else
+  printf '{"ready":false,"reason":"Required AVX-512 BF16/VNNI flags unavailable at build time or portable smoke failed"}\n' > "$root/PULSE_OPT.json"
+fi
 check_codec JPEG_AI install_jpegai
 check_codec VVC install_vvc
 rm -rf "$UV_CACHE_DIR" "$root/vvenc/build" "$root/vvdec/build"

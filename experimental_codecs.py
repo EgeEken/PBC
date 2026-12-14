@@ -31,6 +31,37 @@ REVISIONS = {
 }
 
 
+PULSE_REQUIRED_FLAGS = {"avx512f", "avx512bw", "avx512vl", "avx512dq", "avx512cd", "avx512_bf16", "avx512_vnni"}
+PULSE_OPT_PROFILE = "Base MSE model; OpenVINO BF16 sender, native AVX-512 receiver, single-core; warmed stream timings exclude model loading, graph export/compilation and file IO"
+
+
+def cpu_info():
+    try:
+        sections = Path("/proc/cpuinfo").read_text().split("\n\n")
+        flags = [set(line.split(":", 1)[1].split()) for section in sections
+                 for line in section.splitlines() if line.startswith("flags") and ":" in line]
+        models = [line.split(":", 1)[1].strip() for section in sections
+                  for line in section.splitlines() if line.startswith("model name") and ":" in line]
+        return {"model": models[0] if models else None,
+                "pulse_optimized_supported": bool(flags) and all(PULSE_REQUIRED_FLAGS <= f for f in flags)}
+    except OSError:
+        return {"model": None, "pulse_optimized_supported": False}
+
+
+def pulse_backend():
+    try:
+        record = json.loads((ROOT / "PULSE_OPT.json").read_text())
+        if record.get("ready") and cpu_info()["pulse_optimized_supported"]:
+            return "optimized"
+    except (OSError, ValueError):
+        pass
+    return "portable"
+
+
+def profile(codec):
+    return PULSE_OPT_PROFILE if codec == "PULSE" and pulse_backend() == "optimized" else PROFILE[codec]
+
+
 def availability():
     result = {}
     for codec in VARIANTS:
@@ -38,6 +69,15 @@ def availability():
             result[codec] = json.loads((ROOT / (codec + ".json")).read_text())
         except (OSError, ValueError):
             result[codec] = {"ready": False, "reason": "Not installed"}
+    try:
+        optimized = json.loads((ROOT / "PULSE_OPT.json").read_text())
+    except (OSError, ValueError):
+        optimized = {"ready": False, "reason": "Optimized backend not built"}
+    result["PULSE"]["backend"] = pulse_backend()
+    result["PULSE"]["profile"] = profile("PULSE")
+    result["PULSE"]["optimized_probe"] = optimized
+    if result["PULSE"]["backend"] == "optimized":
+        result["PULSE"]["active_smoke"] = optimized
     return result
 
 
@@ -73,10 +113,10 @@ def _run(args, cwd=None):
     return elapsed
 
 
-def _pulse(source, bit, rec, q, work):
+def _pulse(source, bit, rec, q, work, backend):
     timing = work / "pulse.json"
     _run([ROOT/"pulse-env/bin/python", HERE/"experimental/pulse_worker.py",
-          ROOT/"GenCodec/PULSE/checkpoints/pulse-mse", source, bit, rec, str(q), timing],
+          ROOT/"GenCodec/PULSE/checkpoints/pulse-mse", source, bit, rec, str(q), timing, backend],
          cwd=ROOT/"GenCodec/PULSE")
     times = json.loads(timing.read_text())
     return bit.read_bytes(), times["encode_seconds"], times["decode_seconds"]
@@ -126,7 +166,7 @@ def _vvc(img, source, bit, rec, q, work):
     return data, enc, dec
 
 
-def roundtrip(img, codec, q, *, require_ready=True):
+def roundtrip(img, codec, q, *, require_ready=True, pulse_mode=None):
     if codec not in VARIANTS or q not in dict(VARIANTS[codec]).values():
         raise ValueError("Invalid experimental codec/configuration")
     if require_ready and not availability()[codec]["ready"]:
@@ -142,7 +182,7 @@ def roundtrip(img, codec, q, *, require_ready=True):
         bit = work/("image.pulse" if codec == "PULSE" else "image.266")
         img.save(source, compress_level=1)
         if codec == "PULSE":
-            data, enc, dec = _pulse(source, bit, rec, q, work)
+            data, enc, dec = _pulse(source, bit, rec, q, work, pulse_mode or pulse_backend())
         elif codec == "JPEG_AI":
             data, enc, dec = _jpegai(source, rec, q, work)
         else:

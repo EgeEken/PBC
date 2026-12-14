@@ -327,7 +327,7 @@ def _run(codecs, n_trials):
                         python=platform.python_version(), platform=platform.platform(), cpu=platform.processor(),
                         pillow=PIL.__version__, numpy=np.__version__, numba=numba.__version__,
                         experimental_codecs={c: experimental_codecs.availability()[c] for c in codecs if c in experimental_codecs.VARIANTS},
-                        experimental_profiles={c: experimental_codecs.PROFILE[c] for c in codecs if c in experimental_codecs.VARIANTS},
+                        experimental_profiles={c: experimental_codecs.profile(c) for c in codecs if c in experimental_codecs.VARIANTS},
                         preprocessing="EXIF transpose, RGB; source-resolution reconstruction",
                         timings="warmed codec calls, encode includes PBC preview, excludes metric calculation and file IO",
                         source_sha256={name: hashlib.sha256((Path(PROJECT_DIR)/name).read_bytes()).hexdigest()

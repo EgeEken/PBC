@@ -72,6 +72,18 @@ def main():
         row = benchmark.evaluate(arr, codec, variant, q)
         assert row["bpp"] > 0 and row["encode_seconds"] > 0 and row["decode_seconds"] > 0, row
         assert row["mse"] >= 0
+    # Exercise experimental registry dispatch without downloading optional models.
+    import experimental_codecs
+    fake_data = b"x" * max(1, len(stream))
+    with patch.object(experimental_codecs, "availability", return_value={"PULSE": {"ready": True}}), \
+         patch.object(experimental_codecs, "roundtrip", return_value=(fake_data, image, .25, .125)):
+        matched = multipart(server._compare(event, source, stream, "PULSE", meta["bpp"]))
+        experimental_meta = json.loads(matched["metadata"])
+        assert experimental_meta["variant"] == "qp0"
+        assert experimental_meta["compressed_bytes"] == len(fake_data)
+        assert experimental_meta["encode_seconds"] == .25 and experimental_meta["decode_seconds"] == .125
+        assert np.array_equal(np.asarray(Image.open(io.BytesIO(matched["preview"])).convert("RGB")), arr)
+
     point = server._benchmark_point(event, source, "JPEG", "q30")
     assert point["q"] == 30 and point["bpp"] > 0
     compared = multipart(server._benchmark_reconstruct(event, source, "JPEG", "q30"))

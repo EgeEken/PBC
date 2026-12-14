@@ -667,7 +667,7 @@ def benchmark_jobs(codecs: str = None):
 @app.get("/api/benchmark/experimental")
 def benchmark_experimental():
     return {"codecs": experimental_codecs.availability(), "variants": experimental_codecs.VARIANTS,
-            "profiles": experimental_codecs.PROFILE, "max_pixels": experimental_codecs.MAX_PIXELS}
+            "profiles": {c: experimental_codecs.profile(c) for c in experimental_codecs.VARIANTS}, "max_pixels": experimental_codecs.MAX_PIXELS}
 
 
 _LIVE_SOURCES = {}
@@ -958,7 +958,7 @@ def performance():
         _RANDOM_DEMO_SLOT.release()
     return {"boot_id": BOOT_ID, "interactive_pending": pbc3_benchmark.INTERACTIVE_PENDING,
             "codec_busy": pbc3_benchmark.MEASURE_LOCK.locked(), "benchmark_running": pbc3_benchmark.status()["running"],
-            "random_demo_busy": not idle, "cgroup": stats}
+            "random_demo_busy": not idle, "cpu": experimental_codecs.cpu_info(), "cgroup": stats}
 
 
 @app.get("/api/health")
