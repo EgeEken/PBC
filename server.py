@@ -864,7 +864,7 @@ def _compare(cancelled, raw, pbc, fmt, target):
             try:
                 data, rec, enc, dec = experimental_codecs.roundtrip(img, fmt, q)
             except (RuntimeError, ValueError) as exc:
-                raise HTTPException(400, str(exc)) from exc
+                raise HTTPException(400, f"{fmt} {variant}: {exc}") from exc
             bpp = len(data)*8/pixels
             if best is None or abs(bpp-target)<abs(best["bpp"]-target):
                 best = dict(q=q, variant=variant, bpp=bpp, data=data, rec=rec, encode_seconds=enc, decode_seconds=dec)

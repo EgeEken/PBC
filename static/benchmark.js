@@ -5,7 +5,7 @@ window.BenchmarkPage = (() => {
   const CODECS = ["PBC3","JPEG","JPEG2000","WEBP","JXL","AVIF","PNG","PULSE","JPEG_AI","VVC"];
   const EXPERIMENTAL=["PULSE","JPEG_AI","VVC"];
   let experimental={}, experimentalVariants={};
-  const COLORS = {PBC3:"#ff3b41",JPEG:"#7d8cff",JPEG2000:"#4fa3ff",WEBP:"#54c0ff",JXL:"#c084fc",AVIF:"#34d39a",PNG:"#ef19ef",PULSE:"#f4aa45",JPEG_AI:"#ed729f",VVC:"#51c7ba"};
+  const COLORS = {PBC3:"#ff3b41",JPEG:"#7d8cff",JPEG2000:"#4fa3ff",WEBP:"#54c0ff",JXL:"#c084fc",AVIF:"#34d39a",PNG:"#ef19ef",PULSE:"#f4aa45",JPEG_AI:"#ed729f",VVC:"#f49a7c"};
   const LABELS = {PBC3:"PBC",JPEG:"JPEG",JPEG2000:"JPEG2000",WEBP:"WebP",JXL:"JPEG XL",AVIF:"AVIF",PNG:"PNG",PULSE:"PULSE",JPEG_AI:"JPEG AI",VVC:"VVC"};
   const charts = [
     {id:"rd", title:"Rate–distortion", x:"bpp", y:"quality", wide:true},
@@ -53,7 +53,7 @@ window.BenchmarkPage = (() => {
       '<section class="bm-panel bm-dataset"><div class="bm-panel-heading"><h2>Benchmark dataset</h2><span class="bm-sub" id="db-dataset-count"></span></div><p>The bundled <code>hpt_data</code> collection spans natural photography, illustrations, screenshots and other images with different source resolutions, detail levels and compression histories.</p><div id="db-gallery" class="bm-gallery"></div></section>';
     $("view-live").innerHTML=
       '<div class="bm-intro"><div><p class="eyebrow">PBC · Benchmarks</p><h1>Live benchmark</h1><p>Generate rate–distortion and latency curves on your own image.</p></div></div>'+
-      '<section class="bm-panel bm-live-input"><div class="bm-drop" id="live-drop"><input type="file" id="live-file" accept="image/*" hidden><img id="live-preview" hidden alt="Selected image"><div id="live-empty"><span class="bm-upload-icon">↥</span><strong>Drop an image, or <span>browse</span></strong><small>Up to 32 MP · 64 MiB</small></div></div><div class="bm-live-actions"><p id="live-name" class="bm-sub">No image selected</p><div class="bm-codecs" id="live-run-codecs">'+codecChecks("live-run")+'</div><p id="experimental-status" class="bm-note"></p><label class="bm-field bm-live-trials">Trials per configuration<select id="live-trials"><option>1</option><option>2</option><option selected>3</option><option>5</option></select></label><button class="primary-btn bm-primary" id="live-start" disabled>Run benchmark →</button><button class="bm-btn" id="live-pause" disabled>Pause</button><button class="bm-btn" id="live-stop" disabled>Stop</button></div>'+
+      '<section class="bm-panel bm-live-input"><div class="bm-drop" id="live-drop"><input type="file" id="live-file" accept="image/*" hidden><img id="live-preview" hidden alt="Selected image"><div id="live-empty"><span class="bm-upload-icon">↥</span><strong>Drop an image, or <span>browse</span></strong><small>Up to 32 MP · 64 MiB</small></div></div><div class="bm-live-actions"><p id="live-name" class="bm-sub">No image selected</p><div class="bm-codecs" id="live-run-codecs">'+codecChecks("live-run")+'</div><label class="bm-field bm-live-trials">Trials per configuration<select id="live-trials"><option>1</option><option>2</option><option selected>3</option><option>5</option></select></label><button class="primary-btn bm-primary" id="live-start" disabled>Run benchmark →</button><button class="bm-btn" id="live-pause" disabled>Pause</button><button class="bm-btn" id="live-stop" disabled>Stop</button></div>'+
       '<div class="bm-progress" id="live-progress" hidden><div class="bm-progress-track"><i></i></div><p id="live-progress-text"></p></div><p class="bm-status" id="live-status" role="status"></p></section>'+
       '<section class="bm-results"><div class="bm-panel-heading"><h2>Live results</h2><span class="bm-sub" id="live-count"></span></div>'+filters("live")+chartMarkup("live")+'<p class="bm-note">Experimental codecs are opt-in; max 13 MP. Their timing scopes differ from in-process codecs; see the codec tooltip. All quality metrics use source-resolution RGB reconstruction. PNG is a lossless reference. Encode timings include PBC reconstruction but exclude metric calculation, transport and quality-setting search.</p><details class="bm-details"><summary>Measured points</summary><div id="live-table" class="bm-table-wrap"></div></details></section>';
     const fullscreen=document.createElement("div");
@@ -113,8 +113,7 @@ window.BenchmarkPage = (() => {
         const select=$("bm-"+side+"-codec");
         for(const option of select.options)if(EXPERIMENTAL.includes(option.value))option.disabled=!experimental[option.value]?.ready;
       }
-      $("experimental-status").textContent=EXPERIMENTAL.map(c=>LABELS[c]+": "+(experimental[c]?.ready?(c==="PULSE"?"ready ("+experimental[c].backend+")":"ready"):"unavailable")).join(" · ")+" · Experimental, opt-in";
-    }catch(e){$("experimental-status").textContent="Experimental codec status unavailable";console.warn("Experimental codec availability",e);}
+    }catch(e){console.warn("Experimental codec availability",e);}
   }
   async function show(key="database") {
     build();visible=true;active=key;

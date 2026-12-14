@@ -82,3 +82,6 @@ Random-demo downloads are cancelled when leaving the landing page. Server-side r
 
 ## Registry layout follow-up
 Restore the original two comparison-chip rows (JPEG/JPEG2000/WebP; JPEG XL/AVIF) with PULSE/JPEG AI/VVC in a separate third row. Show elapsed queue or matching time in each comparison notification rather than an indefinite waiting label. No changes to queue order, matching algorithm, timeouts, codec settings or database.
+
+## Full comparison and failure visibility
+Compact desktop dashboard, inline RD log controls, decimal tick labels, dashed Pareto frontier recomputed from visible measured nondominated points; scroll fallback for smaller viewports. Explicit fullscreen button order; VVC salmon-orange (#f49a7c) across registry/benchmark plots. Remove experimental readiness line (availability still controls selectors and tooltips). Failed jobs persist until dismissal; comparison error shows HTTP detail, attempted configuration and JPEG AI encode/decode stage, including timeout duration or bounded subprocess error tail. No timeout or codec changes. Actual JPEG AI failure on Coast remains unknown until a failing request is captured; no runtime/browser validation in this session.

@@ -88,7 +88,7 @@ def variant_q(codec, variant):
     raise ValueError("Invalid experimental configuration")
 
 
-def _run(args, cwd=None):
+def _run(args, cwd=None, stage="Experimental codec"):
     env = dict(os.environ, OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1",
                NUMEXPR_NUM_THREADS="1", VECLIB_MAXIMUM_THREADS="1", CUDA_VISIBLE_DEVICES="")
     if hasattr(os, "sched_getaffinity"):
@@ -104,12 +104,18 @@ def _run(args, cwd=None):
             import signal
             os.killpg(proc.pid, signal.SIGKILL)
             proc.wait()
-            raise RuntimeError("Experimental codec timed out") from exc
+            raise RuntimeError(f"{stage} timed out after {TIMEOUT}s") from exc
         elapsed = time.perf_counter() - start
         if code:
             log.seek(max(0, log.tell()-4000))
-            print(f"[experimental] exit={code}: {log.read().decode(errors='replace')}", flush=True)
-            raise RuntimeError(f"Experimental codec failed (exit {code}); see server log")
+            tail = log.read().decode(errors="replace").strip()
+            print(f"[experimental] {stage} exit={code}: {tail}", flush=True)
+            lines = [line.strip() for line in tail.splitlines() if line.strip()]
+            detail = " | ".join(lines[-3:])[-600:] if lines else "No subprocess output"
+            # Do not expose server filesystem locations in the public response.
+            import re
+            detail = re.sub(r"/(?:tmp|opt|app)/[^\s'\"]+", "[path]", detail)
+            raise RuntimeError(f"{stage} failed (exit {code}): {detail}")
     return elapsed
 
 
@@ -131,9 +137,9 @@ def _jpegai(source, rec, q, work):
     cmd = [base/".venv/bin/python", HERE/"experimental/jpegai_worker.py"]
     _run([*cmd, "encode", enc_t, source, bit,
           "-target_bpps", str(q), "--cfg", "cfg/tools_on.json", "cfg/profiles/high.json",
-          "--models_dir_name", "models", "--rec_bitdepth", "8"], cwd=base)
+          "--models_dir_name", "models", "--rec_bitdepth", "8"], cwd=base, stage="JPEG AI encode r"+str(q))
     _run([*cmd, "decode", dec_t, bit, rec, "--device", "cpu",
-          "--models_dir_name", "models", "--rec_bitdepth", "8"], cwd=base)
+          "--models_dir_name", "models", "--rec_bitdepth", "8"], cwd=base, stage="JPEG AI decode r"+str(q))
     return bit.read_bytes(), json.loads(enc_t.read_text()), json.loads(dec_t.read_text())
 
 

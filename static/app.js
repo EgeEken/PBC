@@ -454,8 +454,14 @@ function setJobState(job, state, label) {
 }
 function setJobMeta(job, html) { job.el.querySelector(".job-meta").innerHTML = html; }
 function finishJob(job) {
-  setTimeout(() => { job.el.classList.add("out"); setTimeout(() => job.el.remove(), 400); },
-    job.status === "error" ? 6000 : 4000);
+  if(job.status==="error"){
+    const dismiss=document.createElement("button");
+    dismiss.className="chip job-dismiss";dismiss.textContent="Dismiss";
+    dismiss.onclick=()=>job.el.remove();
+    job.el.append(dismiss);
+    return;
+  }
+  setTimeout(() => { job.el.classList.add("out"); setTimeout(() => job.el.remove(), 400); },4000);
 }
 async function readImageResult(response) {
   const parts = await response.formData();
@@ -674,7 +680,7 @@ function renderRegistry() {
 // raw (3 bytes RGB) / bpp.
 const bppToRate = (bpp) => 24 / bpp;
 
-const CODEC_COLOR = { jpeg: "#7d8cff", jp2: "#4fa3ff", avif: "#34d39a", webp: "#54c0ff", jxl: "#c084fc", pulse:"#f4aa45", jpeg_ai:"#ed729f", vvc:"#51c7ba" };
+const CODEC_COLOR = { jpeg: "#7d8cff", jp2: "#4fa3ff", avif: "#34d39a", webp: "#54c0ff", jxl: "#c084fc", pulse:"#f4aa45", jpeg_ai:"#ed729f", vvc:"#f49a7c" };
 const CODEC_LABEL = { jpeg: "JPEG", jp2: "JPEG2000", webp: "WebP", jxl: "JPEG XL", avif: "AVIF", pulse:"PULSE", jpeg_ai:"JPEG AI", vvc:"VVC" };
 const CODEC_ORDER=Object.keys(CODEC_LABEL);
 const EXPERIMENTAL_REGISTRY={pulse:"PULSE",jpeg_ai:"JPEG_AI",vvc:"VVC"};
@@ -798,7 +804,12 @@ async function compareCodec(d, codec, btn) {
     fd.append("codec",codec);
     fd.append("target_bpp",d.pbcBlob.size*8/(d.width*d.height));
     const res=await fetch("/api/match_codec",{method:"POST",body:fd});
-    if(!res.ok)throw Error(await res.text());
+    if(!res.ok){
+      const body=await res.text();
+      let detail=body;
+      try{detail=JSON.parse(body).detail||body;}catch{}
+      throw Error("HTTP "+res.status+" · "+(typeof detail==="string"?detail:JSON.stringify(detail)));
+    }
     const parts=await res.formData(), done=JSON.parse(parts.get("metadata"));
     if(d.deleted)return;
     const url=URL.createObjectURL(parts.get("preview"));
@@ -817,7 +828,7 @@ async function compareCodec(d, codec, btn) {
     }
   } catch(e) {
     setJobState(job,"error",label+" failed");
-    job.el.querySelector(".job-meta").textContent=e.message.slice(0,180);
+    job.el.querySelector(".job-meta").textContent=e.message.slice(0,1800);
     toast(label+" comparison failed");
     console.error(e);
     btn.disabled=false;btn.textContent=label;
@@ -1050,10 +1061,10 @@ function renderComparisonDashboard(d) {
     }
     layout.append(el);
     if(key==="mse"){
-      const rd=document.createElement("section");rd.className="comparison-panel comparison-rd";rd.innerHTML='<h3>Rate–distortion</h3><small>Lower left is better</small><div class="comparison-rd-plot"></div>';layout.append(rd);
+      const rd=document.createElement("section");rd.className="comparison-panel comparison-rd";rd.innerHTML='<div class="comparison-rd-head"><h3>Rate–distortion</h3></div><small>Lower left is better</small><div class="comparison-rd-plot"></div>';layout.append(rd);
       const chart=rd.querySelector(".comparison-rd-plot");
       const all=rows.filter(r=>Number.isFinite(r.bpp)&&Number.isFinite(r.mse));
-      const controls=document.createElement("div");controls.className="comparison-rd-controls";rd.insertBefore(controls,chart);
+      const controls=document.createElement("div");controls.className="comparison-rd-controls";rd.querySelector(".comparison-rd-head").append(controls);
       const legend=document.createElement("div");legend.className="comparison-rd-legend";rd.append(legend);
       function draw(){
         controls.replaceChildren();legend.replaceChildren();chart.replaceChildren();
@@ -1066,7 +1077,7 @@ function renderComparisonDashboard(d) {
         const points=all.filter(r=>!rdHidden.has(r.name)&&(!rdLogX||r.bpp>0)&&(!rdLogY||r.mse>0));
         if(!points.length){chart.textContent="No visible points";return;}
         const ns="http://www.w3.org/2000/svg";
-        const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 320 205");svg.setAttribute("role","img");svg.setAttribute("aria-label","MSE against bitrate");chart.append(svg);
+        const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 320 169");svg.setAttribute("role","img");svg.setAttribute("aria-label","MSE against bitrate");chart.append(svg);
         const node=(name,attrs,content)=>{const n=document.createElementNS(ns,name);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(content!==undefined)n.textContent=content;svg.append(n);return n;};
         function axis(key,log){
           const f=log?Math.log10:v=>v, inv=log?v=>10**v:v=>v, vals=points.map(r=>f(r[key]));
@@ -1075,9 +1086,32 @@ function renderComparisonDashboard(d) {
           return {position:v=>(f(v)-lo)/(hi-lo),tick:i=>inv(lo+(hi-lo)*i/4)};
         }
         const x=axis("bpp",rdLogX),y=axis("mse",rdLogY);
-        for(let i=0;i<=4;i++){const px=47+i*64,py=165-i*35;node("line",{x1:px,x2:px,y1:25,y2:165,stroke:"#303035"});node("line",{x1:47,x2:303,y1:py,y2:py,stroke:"#303035"});node("text",{x:px,y:180,"text-anchor":"middle",fill:"#999","font-size":9},x.tick(i).toPrecision(2));node("text",{x:41,y:py+3,"text-anchor":"end",fill:"#999","font-size":9},y.tick(i).toPrecision(2));}
-        node("text",{x:175,y:199,"text-anchor":"middle",fill:"#bbb","font-size":11},rdLogX?"bpp (log)":"bpp");node("text",{x:10,y:95,transform:"rotate(-90 10 95)","text-anchor":"middle",fill:"#bbb","font-size":11},rdLogY?"MSE (log)":"MSE");
-        for(const r of points){const n=node("circle",{cx:47+256*x.position(r.bpp),cy:165-140*y.position(r.mse),r:5,fill:r.color,stroke:"#111","stroke-width":1});const t=document.createElementNS(ns,"title");t.textContent=r.name+" · "+r.bpp.toFixed(5)+" bpp · "+r.mse.toFixed(2)+" MSE";n.append(t);}
+        const tick=v=>{
+          if(v===0)return "0";
+          if(Math.abs(v)<.0001||Math.abs(v)>=100000)return v.toExponential(1).replace("e+","e");
+          return String(Number(v.toPrecision(3)));
+        };
+        const px=r=>47+256*x.position(r.bpp),py=r=>132-116*y.position(r.mse);
+        for(let i=0;i<=4;i++){
+          const xx=47+i*64,yy=132-i*29;
+          node("line",{x1:xx,x2:xx,y1:16,y2:132,stroke:"#303035"});
+          node("line",{x1:47,x2:303,y1:yy,y2:yy,stroke:"#303035"});
+          node("text",{x:xx,y:145,"text-anchor":"middle",fill:"#999","font-size":9},tick(x.tick(i)));
+          node("text",{x:41,y:yy+3,"text-anchor":"end",fill:"#999","font-size":9},tick(y.tick(i)));
+        }
+        node("text",{x:175,y:162,"text-anchor":"middle",fill:"#bbb","font-size":11},rdLogX?"bpp (log)":"bpp");
+        node("text",{x:10,y:74,transform:"rotate(-90 10 74)","text-anchor":"middle",fill:"#bbb","font-size":11},rdLogY?"MSE (log)":"MSE");
+        let best=Infinity;
+        const frontier=points.slice().sort((a,b)=>a.bpp-b.bpp||a.mse-b.mse).filter(r=>{
+          if(r.mse>=best)return false;
+          best=r.mse;return true;
+        });
+        if(frontier.length>1){
+          const line=node("polyline",{points:frontier.map(r=>px(r)+","+py(r)).join(" "),fill:"none",stroke:"#b8b8bf","stroke-width":1.3,"stroke-dasharray":"4 3","stroke-linejoin":"round"});
+          const tip=document.createElementNS(ns,"title");tip.textContent="Pareto frontier of visible measured points";line.append(tip);
+        }
+        for(const r of points){const n=node("circle",{cx:px(r),cy:py(r),r:4.5,fill:r.color,stroke:"#111","stroke-width":1});const t=document.createElementNS(ns,"title");t.textContent=r.name+" · "+r.bpp.toFixed(5)+" bpp · "+r.mse.toFixed(2)+" MSE";n.append(t);}
+        const paretoKey=document.createElement("span");paretoKey.className="rd-pareto-key";paretoKey.textContent="┄ Pareto frontier";legend.append(paretoKey);
         if(all.some(r=>!rdHidden.has(r.name)&&(rdLogY&&r.mse<=0||rdLogX&&r.bpp<=0))){const note=document.createElement("small");note.textContent="Zero values omitted on log axes";chart.append(note);}
       }
       draw();
@@ -1108,7 +1142,7 @@ function renderViewer() {
   fullComparisonBtn.hidden=count<2;
   if(count<2)fullComparison=false;
   fullComparisonBtn.classList.toggle("holding",fullComparison);
-  viewerStage.hidden=fullComparison;capEl.hidden=fullComparison;dashboard.hidden=!fullComparison;
+  viewerStage.hidden=fullComparison;capEl.hidden=fullComparison;dashboard.hidden=!fullComparison;viewer.classList.toggle("dashboard-open",fullComparison);
   if(fullComparison){activeCompare=null;for(const btn of [holdBtn,...Object.values(holdCodecs)])btn.classList.remove("holding");renderComparisonDashboard(d);return;}
   viewerStage.classList.remove("dual", "row", "col");
   const frame=(src,dual,layout)=>{

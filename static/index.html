@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="/styles.css?v=20261214h">
+<link rel="stylesheet" href="/styles.css?v=20261214i">
 <link rel="stylesheet" href="/benchmark.css?v=20261214g">
 <link rel="stylesheet" href="/viewer_magnifier.css?v=20261214g">
 <style>
@@ -33,6 +33,10 @@
   .viewer-controls #hold-webp { order: 4; }
   .viewer-controls #hold-jxl { order: 5; }
   .viewer-controls #hold-avif { order: 6; }
+  .viewer-controls #hold-pulse { order: 7; }
+  .viewer-controls #hold-jpeg_ai { order: 8; }
+  .viewer-controls #hold-vvc { order: 9; }
+  .viewer-controls #full-comparison { order: 10; }
 
 </style>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>👁️</text></svg>">
@@ -203,7 +207,7 @@
     <button id="hold-avif" class="hold-btn" hidden>Hold for AVIF</button>
     <button id="hold-pulse" class="hold-btn experimental-hold" style="--hc:#f4aa45" hidden>PULSE</button>
     <button id="hold-jpeg_ai" class="hold-btn experimental-hold" style="--hc:#ed729f" hidden>JPEG AI</button>
-    <button id="hold-vvc" class="hold-btn experimental-hold" style="--hc:#51c7ba" hidden>VVC</button>
+    <button id="hold-vvc" class="hold-btn experimental-hold" style="--hc:#f49a7c" hidden>VVC</button>
     <button id="full-comparison" class="hold-btn" hidden>Full comparison</button>
   </div>
 </div>
@@ -224,7 +228,7 @@
 <div id="toast" class="toast"></div>
 
 <script src="/viewer_magnifier.js?v=20261214g"></script>
-<script src="/app.js?v=20261214h"></script>
-<script src="/benchmark.js?v=20261214g"></script>
+<script src="/app.js?v=20261214i"></script>
+<script src="/benchmark.js?v=20261214i"></script>
 </body>
 </html>
