@@ -113,7 +113,7 @@ window.BenchmarkPage = (() => {
         const select=$("bm-"+side+"-codec");
         for(const option of select.options)if(EXPERIMENTAL.includes(option.value))option.disabled=!experimental[option.value]?.ready;
       }
-      $("experimental-status").textContent=EXPERIMENTAL.map(c=>LABELS[c]+": "+(experimental[c]?.ready?"ready":"unavailable")).join(" · ")+" · Experimental, opt-in";
+      $("experimental-status").textContent=EXPERIMENTAL.map(c=>LABELS[c]+": "+(experimental[c]?.ready?(c==="PULSE"?"ready ("+experimental[c].backend+")":"ready"):"unavailable")).join(" · ")+" · Experimental, opt-in";
     }catch(e){$("experimental-status").textContent="Experimental codec status unavailable";console.warn("Experimental codec availability",e);}
   }
   async function show(key="database") {

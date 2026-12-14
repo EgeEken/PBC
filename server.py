@@ -320,7 +320,9 @@ def demo_frames(sample):
     return render_demo_frames(original)
 
 
-def render_demo_frames(original):
+def render_demo_frames(original, should_stop=None):
+    if should_stop and should_stop():
+        raise HTTPException(503, "Demo yielded to interactive work")
     cfg = PBC3Config.quality(learned_filler_model_path=str(Path(_HERE) / "patch_policy.npz"), compute_final_mse=False)
     result = PBC3.compress(original, cfg)
     version, body = PBC3._open_body(result.data)
@@ -331,6 +333,8 @@ def render_demo_frames(original):
         canvas[:, :, c] = base
     frames = [PBC3._canvas_to_image(canvas, color, alpha).resize(original.size)]
     for i in range(count):
+        if should_stop and should_stop():
+            raise HTTPException(503, "Demo yielded to interactive work")
         if warm and i == split:
             canvas = PBC3._resize_canvas(canvas, ww, wh)
         c, x, y, pw, ph, cell, values, _ = PBC3._read_patch(br, channel_bits, bias, version)
@@ -346,6 +350,8 @@ def render_demo_frames(original):
     # WebP durations are milliseconds; final frame is held for one second.
     durations = [round((i+1)*4000/count)-round(i*4000/count) for i in range(count)] + [1000] if count else [5000]
     out, still, src = io.BytesIO(), io.BytesIO(), io.BytesIO()
+    if should_stop and should_stop():
+        raise HTTPException(503, "Demo yielded to interactive work")
     frames[0].save(out, format="WEBP", save_all=True, append_images=frames[1:], duration=durations, loop=1, lossless=True, method=0)
     frames[-1].save(still, format="WEBP", lossless=True, method=0)
     original.save(src, format="WEBP", lossless=True, method=0)
@@ -365,18 +371,29 @@ _RANDOM_TOPICS = ("nature", "city", "animals", "food", "architecture", "landscap
 
 
 @app.get("/api/random_demo/{seed}")
-async def random_demo(seed: int):
+async def random_demo(seed: int, request: Request):
     if not 0 <= seed <= 2**31 - 1:
         raise HTTPException(400, "Invalid seed")
-    return await asyncio.to_thread(_random_demo, seed)
+    cancelled = threading.Event()
+    job = asyncio.create_task(asyncio.to_thread(_random_demo, seed, cancelled))
+    try:
+        while not job.done():
+            await asyncio.wait({job}, timeout=.2)
+            if not job.done() and await request.is_disconnected():
+                cancelled.set()
+        return job.result()
+    finally:
+        cancelled.set()
 
 
-def _random_demo(seed):
+def _random_demo(seed, cancelled=None):
     if not _RANDOM_DEMO_SLOT.acquire(blocking=False):
         raise HTTPException(503, "Random preview busy")
     try:
-        # Never contend with the dataset benchmark or wait in the interactive codec queue.
-        if BENCHMARK_LOCK.locked() or pbc3_benchmark.INTERACTIVE_PENDING or pbc3_benchmark.MEASURE_LOCK.locked():
+        def should_stop():
+            return (cancelled is not None and cancelled.is_set()) or BENCHMARK_LOCK.locked() or bool(pbc3_benchmark.INTERACTIVE_PENDING)
+
+        if should_stop() or pbc3_benchmark.MEASURE_LOCK.locked():
             raise HTTPException(503, "Codec busy")
         urls = (
             f"https://loremflickr.com/384/384/{_RANDOM_TOPICS[seed % len(_RANDOM_TOPICS)]}?lock={seed}",
@@ -384,6 +401,8 @@ def _random_demo(seed):
         )
         original = None
         for url in urls:
+            if should_stop():
+                raise HTTPException(503, "Demo yielded to interactive work")
             try:
                 req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
                 with urllib.request.urlopen(req, timeout=3) as response:
@@ -400,11 +419,11 @@ def _random_demo(seed):
                 continue
         if original is None:
             raise HTTPException(502, "Photo providers unavailable")
-        if BENCHMARK_LOCK.locked() or pbc3_benchmark.INTERACTIVE_PENDING or not pbc3_benchmark.MEASURE_LOCK.acquire(blocking=False):
+        if should_stop() or not pbc3_benchmark.MEASURE_LOCK.acquire(blocking=False):
             raise HTTPException(503, "Codec busy")
         try:
             start = time.perf_counter()
-            assets = render_demo_frames(original)
+            assets = render_demo_frames(original, should_stop)
             print(f"[random demo] rendered in {time.perf_counter()-start:.3f}s", flush=True)
         finally:
             pbc3_benchmark.MEASURE_LOCK.release()

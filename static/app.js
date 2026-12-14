@@ -6,7 +6,7 @@ const SLOTS = [
   {y:-380,op:0,scale:.85,z:1}, {y:-185,op:.5,scale:.92,z:2}
 ];
 const pairs = [], demoCache = new Map();
-let randomPending=false, randomRetryAt=0;
+let randomPending=false, randomRetryAt=0, randomController=null;
 const randomBuffer=[];
 let offset = 0, firstCycle = true, landingActive = true, demoTimer, demoGeneration = 0;
 const cycleFill = document.getElementById("cycle-fill");
@@ -50,15 +50,16 @@ function assignSample(p, sequence) {
 function prepareRandom(){
   if(!liveLanding() || randomPending || randomBuffer.length>=2 || Date.now()<randomRetryAt)return;
   randomPending=true;
+  const controller=new AbortController();randomController=controller;
   const seed=Math.floor(Math.random()*2147483647);
-  fetch("/api/random_demo/"+seed,{signal:AbortSignal.timeout(60000)}).then(async response=>{
+  fetch("/api/random_demo/"+seed,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(60000)])}).then(async response=>{
     if(!response.ok)throw Error("Random photo HTTP "+response.status);
     const parts=await response.formData();
     const assets={animation:parts.get("animation"),final:parts.get("final"),source:parts.get("source")};
     if(!assets.animation||!assets.final||!assets.source)throw Error("Invalid random demo response");
     randomBuffer.push(assets);
-  }).catch(e=>{randomRetryAt=Date.now()+5000;console.warn("[PBC random demo]",e.message);})
-    .finally(()=>{randomPending=false;if(randomBuffer.length)prepareRandom();});
+  }).catch(e=>{if(!controller.signal.aborted){randomRetryAt=Date.now()+5000;console.warn("[PBC random demo]",e.message);}})
+    .finally(()=>{randomPending=false;randomController=null;if(randomBuffer.length)prepareRandom();});
 }
 function layoutAll() {
   pairs.forEach(p => {
@@ -71,6 +72,7 @@ function layoutAll() {
   });
 }
 function pauseRoster() {
+  if(!liveLanding())randomController?.abort();
   ++demoGeneration;
   clearTimeout(demoTimer);
   cycleFill.style.transition = "none";
