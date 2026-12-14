@@ -403,3 +403,5 @@ input[type=range]::-moz-range-thumb{
 .rd-legend-btn.inactive{opacity:.35;text-decoration:line-through}
 .comparison-rd-plot{min-height:155px}
 @media(max-width:700px){#viewer .viewer-caption:not([hidden]){height:7em;min-height:7em;max-height:7em}}
+
+.experimental-hold{color:var(--hc);border-color:var(--hc)}.experimental-hold.holding{background:var(--hc);color:#111;border-color:var(--hc)}.compare-codec-row .chip:disabled{opacity:.35;cursor:not-allowed}#full-comparison{order:99}

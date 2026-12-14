@@ -91,9 +91,9 @@ def _jpegai(source, rec, q, work):
     cmd = [base/".venv/bin/python", HERE/"experimental/jpegai_worker.py"]
     _run([*cmd, "encode", enc_t, source, bit,
           "-target_bpps", str(q), "--cfg", "cfg/tools_on.json", "cfg/profiles/high.json",
-          "--models_dir_name", "models", "--output_bit_depth", "8"], cwd=base)
+          "--models_dir_name", "models", "--rec_bitdepth", "8"], cwd=base)
     _run([*cmd, "decode", dec_t, bit, rec, "--device", "cpu",
-          "--models_dir_name", "models", "--output_bit_depth", "8"], cwd=base)
+          "--models_dir_name", "models", "--rec_bitdepth", "8"], cwd=base)
     return bit.read_bytes(), json.loads(enc_t.read_text()), json.loads(dec_t.read_text())
 
 
@@ -110,7 +110,7 @@ def _vvc(img, source, bit, rec, q, work):
     enc = _run([ROOT/"bin/vvencapp", "-i", raw, "-o", bit, "--size", f"{pw}x{ph}",
                 "--format", "yuv420", "--fps", "30", "--frames", "1", "--preset", "fast",
                 "--qp", str(q), "--threads", "1", "--mtprofile", "0", "--qpa", "0",
-                "--intraperiod", "1", "--refreshtype", "idr", "--additional", "MCTF=0"])
+                "--intraperiod", "1", "--refreshtype", "idr", "--additional", "MCTF=0:BIM=0"])
     # Count the original dimensions in an eight-byte still-image wrapper.
     data = struct.pack(">II", w, h) + bit.read_bytes()
     dw, dh = struct.unpack(">II", data[:8])

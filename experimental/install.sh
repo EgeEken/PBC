@@ -27,6 +27,8 @@ install_jpegai() {
   venv "$root/jpeg-ai/.venv" &&
   (cd "$root/jpeg-ai" &&
     .venv/bin/python -m pip install --no-cache-dir -r ubuntu/requirements-base.txt &&
+    # ptflops 0.7.x moved convolution hooks into pytorch_ops; only the profiling import changes.
+    sed -i 's/from ptflops.flops_counter import conv_flops_counter_hook/from ptflops.pytorch_ops import conv_flops_counter_hook/' src/codec/components/base_layers/conv_quant_layers.py &&
     JPEG_AI_SKIP_TRAINING_MODELS=1 bash ubuntu/download_official_models.sh &&
     .venv/bin/python scripts/build_native_extensions.py)
 }

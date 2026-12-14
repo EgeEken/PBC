@@ -32,7 +32,7 @@ function setDemoImage(p, blob) {
   else p.rec.removeAttribute("src");
 }
 function assignSample(p, sequence) {
-  if(p.sequence===sequence)return;
+  if(p.sequence===sequence && (sequence<4 || p.randomAssets || !randomBuffer.length))return;
   p.sequence=sequence;
   p.sample=sequence%4+1;
   if(p.sourceUrl)URL.revokeObjectURL(p.sourceUrl);
@@ -40,6 +40,12 @@ function assignSample(p, sequence) {
   p.src.onerror=()=>{p.src.onerror=null;p.src.src="/samples/"+p.sample+".jpg";};
   p.src.src="/demo/"+p.sample+"-source.webp";
   setDemoImage(p,null);
+  if(sequence>=4 && randomBuffer.length){
+    const assets=randomBuffer.shift();
+    p.randomAssets=assets;
+    p.sourceUrl=URL.createObjectURL(assets.source);
+    p.src.src=p.sourceUrl;
+  }
 }
 function prepareRandom(){
   if(!liveLanding() || randomPending || randomBuffer.length>=2 || Date.now()<randomRetryAt)return;
@@ -52,15 +58,7 @@ function prepareRandom(){
     if(!assets.animation||!assets.final||!assets.source)throw Error("Invalid random demo response");
     randomBuffer.push(assets);
   }).catch(e=>{randomRetryAt=Date.now()+5000;console.warn("[PBC random demo]",e.message);})
-    .finally(()=>{randomPending=false;});
-}
-async function applyRandom(p){
-  if(p.sequence<4||p.randomAssets||!randomBuffer.length)return;
-  const assets=randomBuffer.shift(),url=URL.createObjectURL(assets.source),image=new Image();
-  image.src=url;
-  try{await image.decode();}catch(e){URL.revokeObjectURL(url);return;}
-  if(p.sourceUrl)URL.revokeObjectURL(p.sourceUrl);
-  p.randomAssets=assets;p.sourceUrl=url;p.src.src=url;
+    .finally(()=>{randomPending=false;if(randomBuffer.length)prepareRandom();});
 }
 function layoutAll() {
   pairs.forEach(p => {
@@ -85,8 +83,7 @@ async function playRoster() {
   try {
     const next = pairs.find(x=>role(x)===1);
     // Keep completed online assets across carousel rotations instead of discarding late responses.
-    if(offset>=1)prepareRandom();
-    if(p.sequence>=4)await applyRandom(p);
+    prepareRandom();
     if(gen!==demoGeneration || !liveLanding())return;
     const assets=p.randomAssets;
     const animation = assets?.animation || await demoAsset(p.sample,"animation");
@@ -573,6 +570,8 @@ async function runCompress(job) {
     if (data.stage_timings) {
       const top = Object.entries(data.stage_timings).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${v}s`).join(" · ");
       s += `<br><span style="opacity:.65">server: ${top}</span>`;
+      if(Number.isFinite(data.encode_cpu_seconds)&&Number.isFinite(data.encode_wall_seconds))s+=`<br>CPU ${data.encode_cpu_seconds.toFixed(2)}s / wall ${data.encode_wall_seconds.toFixed(2)}s`;
+      const queue=Number(res.headers.get("X-Codec-Queue-Seconds"));if(queue>0)s+=` · queue ${queue.toFixed(2)}s`;
     }
     setJobMeta(job, s);
     addToRegistry(data); showLastResult(data);
@@ -673,8 +672,12 @@ function renderRegistry() {
 // raw (3 bytes RGB) / bpp.
 const bppToRate = (bpp) => 24 / bpp;
 
-const CODEC_COLOR = { jpeg: "#7d8cff", jp2: "#4fa3ff", avif: "#34d39a", webp: "#54c0ff", jxl: "#c084fc" };
-const CODEC_LABEL = { jpeg: "JPEG", jp2: "JPEG2000", webp: "WebP", jxl: "JPEG XL", avif: "AVIF" };
+const CODEC_COLOR = { jpeg: "#7d8cff", jp2: "#4fa3ff", avif: "#34d39a", webp: "#54c0ff", jxl: "#c084fc", pulse:"#f4aa45", jpeg_ai:"#ed729f", vvc:"#51c7ba" };
+const CODEC_LABEL = { jpeg: "JPEG", jp2: "JPEG2000", webp: "WebP", jxl: "JPEG XL", avif: "AVIF", pulse:"PULSE", jpeg_ai:"JPEG AI", vvc:"VVC" };
+const CODEC_ORDER=Object.keys(CODEC_LABEL);
+const EXPERIMENTAL_REGISTRY={pulse:"PULSE",jpeg_ai:"JPEG_AI",vvc:"VVC"};
+let registryAvailability={};
+fetch("/api/benchmark/experimental").then(r=>r.json()).then(data=>{registryAvailability=data.codecs||{};renderRegistry();}).catch(()=>{});
 const PBC_COLOR = "#ff3b41";
 
 function card(d) {
@@ -698,22 +701,12 @@ function card(d) {
     ? `<span class="fs-btn" style="left:8px;right:auto;width:auto;padding:0 8px;opacity:1;color:var(--red);font-size:9px;letter-spacing:.12em;text-transform:uppercase;cursor:default">decoded</span>`
     : "";
 
-  // Only show codecs that haven't been generated yet; drop the whole row once both exist.
-  const haveJ = !!d.jpeg_image, haveP = !!d.jp2_image, haveA = !!d.avif_image, haveW = !!d.webp_image, haveX = !!d.jxl_image;
-  const compareBlock = (!d.decoded && d.original_image && !(haveJ && haveP && haveA && haveW && haveX))
-    ? `<div class="compare-codecs">
-          <span class="k">Compare to:</span>
-          <div class="compare-codec-row">
-            ${haveJ ? "" : `<button class="chip" data-act="cmp-jpeg" style="color:#7d8cff;border-color:#7d8cff">JPEG</button>`}
-            ${haveP ? "" : `<button class="chip" data-act="cmp-jp2" style="color:#4fa3ff;border-color:#4fa3ff">JPEG2000</button>`}
-            ${haveW ? "" : `<button class="chip" data-act="cmp-webp" style="color:#54c0ff;border-color:#54c0ff">WebP</button>`}
-          </div>
-          <div class="compare-codec-row">
-            ${haveX ? "" : `<button class="chip" data-act="cmp-jxl" style="color:#c084fc;border-color:#c084fc">JPEG XL</button>`}
-            ${haveA ? "" : `<button class="chip" data-act="cmp-avif" style="color:#34d39a;border-color:#34d39a">AVIF</button>`}
-          </div>
-        </div>`
-    : "";
+  const remaining=CODEC_ORDER.filter(k=>!d[k+"_image"]);
+  const compareBlock=(!d.decoded && d.original_image && remaining.length)
+    ? '<div class="compare-codecs"><span class="k">Compare to:</span><div class="compare-codec-row" style="flex-wrap:wrap">'+remaining.map(k=>{
+      const info=registryAvailability[EXPERIMENTAL_REGISTRY[k]], disabled=!!EXPERIMENTAL_REGISTRY[k]&&!info?.ready;
+      return '<button class="chip" data-act="cmp-'+k+'" style="color:'+CODEC_COLOR[k]+';border-color:'+CODEC_COLOR[k]+'" '+(disabled?'disabled title="Codec unavailable in this deployment"':'')+'>'+CODEC_LABEL[k]+'</button>';
+    }).join("")+'</div></div>' : "";
   const haveAnim = !!d.animation_url;
   const animBlock = d.pbcBlob
     ? `<div class="foot-row">
@@ -745,16 +738,10 @@ function card(d) {
   el.querySelector(".card-media img").ondblclick = () => openViewer(d);
   el.querySelector('[data-act="png"]').onclick = () => savePng(d);
   el.querySelector('[data-act="pbc"]').onclick = () => savePbc(d);
-  const cmpJ = el.querySelector('[data-act="cmp-jpeg"]');
-  const cmpP = el.querySelector('[data-act="cmp-jp2"]');
-  const cmpA = el.querySelector('[data-act="cmp-avif"]');
-  const cmpW = el.querySelector('[data-act="cmp-webp"]');
-  const cmpX = el.querySelector('[data-act="cmp-jxl"]');
-  if (cmpJ) {cmpJ.disabled=!!d.jpeg_busy;cmpJ.onclick = () => compareCodec(d, "jpeg", cmpJ);}
-  if (cmpP) {cmpP.disabled=!!d.jp2_busy;cmpP.onclick = () => compareCodec(d, "jp2", cmpP);}
-  if (cmpA) {cmpA.disabled=!!d.avif_busy;cmpA.onclick = () => compareCodec(d, "avif", cmpA);}
-  if (cmpW) {cmpW.disabled=!!d.webp_busy;cmpW.onclick = () => compareCodec(d, "webp", cmpW);}
-  if (cmpX) {cmpX.disabled=!!d.jxl_busy;cmpX.onclick = () => compareCodec(d, "jxl", cmpX);}
+  for(const k of CODEC_ORDER){
+    const button=el.querySelector('[data-act="cmp-'+k+'"]');
+    if(button&&!button.disabled){button.disabled=!!d[k+"_busy"];button.onclick=()=>compareCodec(d,k,button);}
+  }
   const animBtn = el.querySelector('[data-act="anim"]');
   if (animBtn) animBtn.onclick = () => createAnimation(d, animBtn);
   el.querySelector('[data-act="delete"]').onclick = () => {
@@ -805,14 +792,14 @@ async function compareCodec(d, codec, btn) {
     try{await decoded.decode();}catch(e){URL.revokeObjectURL(url);throw e;}
     if(d.deleted){URL.revokeObjectURL(url);return;}
     d[codec+"_image"]=url;
-    for(const k of ["bpp","q","mse","psnr","size_kb","compressed_bytes","encode_seconds","decode_seconds","target_gap","search_seconds"]) d[codec+"_"+k]=done[k];
+    for(const k of ["bpp","q","variant","mse","psnr","size_kb","compressed_bytes","encode_seconds","decode_seconds","target_gap","search_seconds"]) d[codec+"_"+k]=done[k];
     if (!Number.isFinite(d.decode_seconds)) d.decode_seconds=done.pbc_decode_seconds;
     d.mse=done.pbc_mse;d.psnr=done.pbc_psnr;
-    setJobState(job,"done",label+" q"+done.q);
+    setJobState(job,"done",label+" "+(done.variant||("q"+done.q)));
     setJobMeta(job,done.size_kb.toFixed(2)+" KB · MSE "+done.mse.toFixed(2)+" · match "+done.search_seconds.toFixed(2)+"s");
     if(!viewer.hidden && registry[viewIndex]===d){
       if(fullComparison)renderViewer();
-      else {const button={jpeg:holdJpeg,jp2:holdJp2,webp:holdWebp,jxl:holdJxl,avif:holdAvif}[codec];button.hidden=false;fullComparisonBtn.hidden=["jpeg","jp2","webp","jxl","avif"].filter(k=>d[k+"_image"]).length<2;}
+      else {holdCodecs[codec].hidden=false;fullComparisonBtn.hidden=CODEC_ORDER.filter(k=>d[k+"_image"]).length<2;}
     }
   } catch(e) {
     setJobState(job,"error",label+" failed");
@@ -922,11 +909,7 @@ function escapeParams(p) {
 const viewer = document.getElementById("viewer");
 const viewerStage = document.getElementById("viewer-stage");
 const holdBtn = document.getElementById("hold-original");
-const holdJpeg = document.getElementById("hold-jpeg");
-const holdJp2 = document.getElementById("hold-jp2");
-const holdAvif = document.getElementById("hold-avif");
-const holdWebp = document.getElementById("hold-webp");
-const holdJxl = document.getElementById("hold-jxl");
+const holdCodecs=Object.fromEntries(CODEC_ORDER.map(k=>[k,document.getElementById("hold-"+k)]));
 const sbsToggle = document.getElementById("viewer-sbs");
 const prevBtn = document.getElementById("viewer-prev");
 const nextBtn = document.getElementById("viewer-next");
@@ -997,12 +980,7 @@ function step(dir) {
 }
 
 function compareSrcOf(d, kind) {
-  return kind === "original" ? d.original_image
-    : kind === "jpeg" ? d.jpeg_image
-    : kind === "jp2" ? d.jp2_image
-    : kind === "avif" ? d.avif_image
-    : kind === "webp" ? d.webp_image
-    : kind === "jxl" ? d.jxl_image : null;
+  return kind==="original"?d.original_image:CODEC_LABEL[kind]?d[kind+"_image"]:null;
 }
 
 function viewerCaption(d) {
@@ -1022,13 +1000,13 @@ function codecCompareParts(d, codec) {
   return {
     pbcStat:pbc("PBC")+": "+(d.pbcBlob.size/1024).toFixed(2)+" KB · "+d.mse.toFixed(2)+" MSE",
     codecStat:cc(label)+": "+fmtSize.toFixed(2)+" KB · "+fmtMse.toFixed(2)+" MSE",
-    sentence:cc(label+" (q="+q+")")+" compressed this image with "+pbc(sizeRatio)+" the file size and "+pbc(mseRatio)+" the MSE.<br>It encoded in "+pbc(ratio(d[codec+"_encode_seconds"],d.encode_seconds))+" the time and decoded in "+pbc(ratio(d[codec+"_decode_seconds"],d.decode_seconds))+"."
+    sentence:cc(label+" ("+(d[codec+"_variant"]||("q="+q))+")")+" compressed this image with "+pbc(sizeRatio)+" the file size and "+pbc(mseRatio)+" the MSE.<br>It encoded in "+pbc(ratio(d[codec+"_encode_seconds"],d.encode_seconds))+" the time and decoded in "+pbc(ratio(d[codec+"_decode_seconds"],d.decode_seconds))+"."
   };
 }
 
 function renderComparisonDashboard(d) {
   const rows=[{name:"PBC",color:PBC_COLOR,mse:d.mse,psnr:d.psnr,bpp:d.bpp,encode_seconds:d.encode_seconds,decode_seconds:d.decode_seconds}];
-  for(const k of ["jpeg","jp2","webp","jxl","avif"]){
+  for(const k of CODEC_ORDER){
     if(!d[k+"_image"])continue;
     const r={name:CODEC_LABEL[k],color:CODEC_COLOR[k]};
     for(const key of ["mse","psnr","bpp","encode_seconds","decode_seconds"])r[key]=d[k+"_"+key];
@@ -1102,7 +1080,7 @@ function codecCompareCaptionHTML(d, codec) {
 function updateCaption() {
   const d = registry[viewIndex];
   if (!d) return;
-  if (sideBySide && (["jpeg", "jp2", "avif", "webp", "jxl"].includes(activeCompare)))
+  if (sideBySide && (CODEC_ORDER.includes(activeCompare)))
     capEl.innerHTML = `<div>${codecCompareParts(d, activeCompare).sentence}</div>`; // stats moved on top
   else
     capEl.textContent = viewerCaption(d);
@@ -1112,12 +1090,12 @@ function renderViewer() {
   const d = registry[viewIndex];
   if (!d) return;
 
-  const count=["jpeg","jp2","webp","jxl","avif"].filter(k=>d[k+"_image"]).length;
+  const count=CODEC_ORDER.filter(k=>d[k+"_image"]).length;
   fullComparisonBtn.hidden=count<2;
   if(count<2)fullComparison=false;
   fullComparisonBtn.classList.toggle("holding",fullComparison);
   viewerStage.hidden=fullComparison;capEl.hidden=fullComparison;dashboard.hidden=!fullComparison;
-  if(fullComparison){activeCompare=null;for(const btn of [holdBtn,holdJpeg,holdJp2,holdWebp,holdJxl,holdAvif])btn.classList.remove("holding");renderComparisonDashboard(d);return;}
+  if(fullComparison){activeCompare=null;for(const btn of [holdBtn,...Object.values(holdCodecs)])btn.classList.remove("holding");renderComparisonDashboard(d);return;}
   viewerStage.classList.remove("dual", "row", "col");
   const frame=(src,dual,layout)=>{
     const f=document.createElement("div");f.className="viewer-img-frame fixed-viewer-frame";
@@ -1134,7 +1112,7 @@ function renderViewer() {
     viewerStage.classList.add("dual", colScale > rowScale ? "col" : "row");
 
     let leftCap, rightCap;
-    if (["jpeg", "jp2", "avif", "webp", "jxl"].includes(activeCompare)) {
+    if (CODEC_ORDER.includes(activeCompare)) {
       const p = codecCompareParts(d, activeCompare);
       leftCap = `<figcaption class="cmp-stat">${p.codecStat}</figcaption>`;
       rightCap = `<figcaption class="cmp-stat">${p.pbcStat}</figcaption>`;
@@ -1150,23 +1128,14 @@ function renderViewer() {
   }
 
   holdBtn.hidden = !d.original_image;
-  holdJpeg.hidden = !d.jpeg_image;
-  holdJp2.hidden = !d.jp2_image;
-  holdAvif.hidden = !d.avif_image;
-  holdWebp.hidden = !d.webp_image;
-  holdJxl.hidden = !d.jxl_image;
-  holdBtn.textContent = sideBySide ? "Original" : "Hold for original";
-  holdJpeg.textContent = sideBySide ? "JPEG" : "Hold for JPEG";
-  holdJp2.textContent = sideBySide ? "JPEG2000" : "Hold for JPEG2000";
-  holdAvif.textContent = sideBySide ? "AVIF" : "Hold for AVIF";
-  holdWebp.textContent = sideBySide ? "WebP" : "Hold for WebP";
-  holdJxl.textContent = sideBySide ? "JXL" : "Hold for JXL";
-  holdBtn.classList.toggle("holding", sideBySide && activeCompare === "original");
-  holdJpeg.classList.toggle("holding", sideBySide && activeCompare === "jpeg");
-  holdJp2.classList.toggle("holding", sideBySide && activeCompare === "jp2");
-  holdAvif.classList.toggle("holding", sideBySide && activeCompare === "avif");
-  holdWebp.classList.toggle("holding", sideBySide && activeCompare === "webp");
-  holdJxl.classList.toggle("holding", sideBySide && activeCompare === "jxl");
+  holdBtn.textContent=sideBySide?"Original":"Hold for original";
+  holdBtn.classList.toggle("holding",sideBySide&&activeCompare==="original");
+  for(const k of CODEC_ORDER){
+    const button=holdCodecs[k];
+    button.hidden=!d[k+"_image"];
+    button.textContent=sideBySide?CODEC_LABEL[k]:"Hold for "+CODEC_LABEL[k];
+    button.classList.toggle("holding",sideBySide&&activeCompare===k);
+  }
 
   updateCaption();
   prevBtn.disabled = viewIndex <= 0;
@@ -1215,11 +1184,7 @@ function wireHold(btn, kind, getCaptionHTML) {
   btn.addEventListener("pointercancel", () => { if (!sideBySide) release(); });
 }
 wireHold(holdBtn, "original");
-wireHold(holdJpeg, "jpeg", d => codecCompareCaptionHTML(d, "jpeg"));
-wireHold(holdJp2, "jp2", d => codecCompareCaptionHTML(d, "jp2"));
-wireHold(holdAvif, "avif", d => codecCompareCaptionHTML(d, "avif"));
-wireHold(holdWebp, "webp", d => codecCompareCaptionHTML(d, "webp"));
-wireHold(holdJxl, "jxl", d => codecCompareCaptionHTML(d, "jxl"));
+for(const k of CODEC_ORDER)wireHold(holdCodecs[k],k,d=>codecCompareCaptionHTML(d,k));
 /* ============================================================
    DOWNLOAD
 ============================================================ */

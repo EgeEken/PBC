@@ -110,11 +110,15 @@ CODEC_WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pbc")
 CODEC_SLOTS = threading.BoundedSemaphore(4)
 
 
-def _locked_work(work, cancelled, *args):
+def _locked_work(work, cancelled, submitted, *args):
     with pbc3_benchmark.MEASURE_LOCK:
         if cancelled.is_set():
             return Response(status_code=499)
-        return work(cancelled, *args)
+        queued = time.perf_counter() - submitted
+        result = work(cancelled, *args)
+        if isinstance(result, Response):
+            result.headers["X-Codec-Queue-Seconds"] = f"{queued:.6f}"
+        return result
 
 
 async def run_codec(request, work, *args):
@@ -128,13 +132,14 @@ async def run_codec(request, work, *args):
 
 
 async def _run_codec(request, work, *args):
+    submitted = time.perf_counter()
     while not CODEC_SLOTS.acquire(blocking=False):
         if await request.is_disconnected():
             return Response(status_code=499)
         await asyncio.sleep(.15)
     cancelled = threading.Event()
     try:
-        job = CODEC_WORKER.submit(_locked_work, work, cancelled, *args)
+        job = CODEC_WORKER.submit(_locked_work, work, cancelled, submitted, *args)
     except BaseException:
         CODEC_SLOTS.release()
         raise
@@ -808,7 +813,7 @@ def benchmark_thumbnail(name):
 @app.post("/api/match_codec")
 async def match_codec(request: Request, image: UploadFile = File(...), pbc: UploadFile = File(...),
                       codec: str = Form("jpeg"), target_bpp: float = Form(...)):
-    fmt = {"jpeg": "JPEG", "jp2": "JPEG2000", "avif": "AVIF", "webp": "WEBP", "jxl": "JXL"}.get(codec)
+    fmt = {"jpeg": "JPEG", "jp2": "JPEG2000", "avif": "AVIF", "webp": "WEBP", "jxl": "JXL", "pulse": "PULSE", "jpeg_ai": "JPEG_AI", "vvc": "VVC"}.get(codec)
     if fmt is None or not math.isfinite(target_bpp) or target_bpp <= 0:
         raise HTTPException(400, "Invalid comparison")
     return await run_codec(request, _compare, await read_upload(image), await read_upload(pbc), fmt, target_bpp)
@@ -825,19 +830,50 @@ def _compare(cancelled, raw, pbc, fmt, target):
     target = len(pbc) * 8 / pixels
     t = time.perf_counter()
     best = None
-    for m in _match_codec_gen(enc_img, fmt, target, pixels):
-        if cancelled.is_set():
-            return Response(status_code=499)
-        if "best" in m:
-            best = m["best"]
+    if fmt in experimental_codecs.VARIANTS:
+        if not experimental_codecs.availability()[fmt]["ready"]:
+            raise HTTPException(503, f"{fmt} is unavailable")
+        # These codecs have sparse rate ladders and expensive model initialization.
+        # Probe the low-rate end first; at most three actual roundtrips per match.
+        variants = experimental_codecs.VARIANTS[fmt]
+        lo, hi = 0, len(variants)-1
+        for _ in range(3):
+            if cancelled.is_set():
+                return Response(status_code=499)
+            i = lo if best is None else (lo+hi)//2
+            variant, q = variants[i]
+            try:
+                data, rec, enc, dec = experimental_codecs.roundtrip(img, fmt, q)
+            except (RuntimeError, ValueError) as exc:
+                raise HTTPException(400, str(exc)) from exc
+            bpp = len(data)*8/pixels
+            if best is None or abs(bpp-target)<abs(best["bpp"]-target):
+                best = dict(q=q, variant=variant, bpp=bpp, data=data, rec=rec, encode_seconds=enc, decode_seconds=dec)
+            if abs(bpp-target)/target<.02 or (i==0 and bpp>=target):
+                break
+            if bpp<target:
+                lo=i+1
+            else:
+                hi=i-1
+            if lo>hi:
+                break
+    else:
+        for m in _match_codec_gen(enc_img, fmt, target, pixels):
+            if cancelled.is_set():
+                return Response(status_code=499)
+            if "best" in m:
+                best = m["best"]
     search_seconds = time.perf_counter() - t
     if not best:
         raise HTTPException(400, f"{fmt} encoding unavailable")
-    t = time.perf_counter()
-    with Image.open(io.BytesIO(best["data"])) as decoded:
-        rec = decoded.convert("RGBA" if img.mode == "RGBA" else "RGB")
-        rec.load()
-    decode_seconds = time.perf_counter() - t
+    if fmt in experimental_codecs.VARIANTS:
+        rec, decode_seconds = best["rec"], best["decode_seconds"]
+    else:
+        t = time.perf_counter()
+        with Image.open(io.BytesIO(best["data"])) as decoded:
+            rec = decoded.convert("RGBA" if img.mode == "RGBA" else "RGB")
+            rec.load()
+        decode_seconds = time.perf_counter() - t
     t = time.perf_counter()
     pbc_result = PBC3.decompress(pbc)
     pbc_decode_seconds = time.perf_counter() - t
@@ -845,7 +881,7 @@ def _compare(cancelled, raw, pbc, fmt, target):
         raise HTTPException(400, "Comparison dimensions differ")
     mse = rgb_mse(img, rec)
     pbc_mse = rgb_mse(img, pbc_result.image)
-    meta = dict(q=best["q"], bpp=best["bpp"], mse=mse, psnr=psnr(mse),
+    meta = dict(q=best["q"], variant=best.get("variant"), bpp=best["bpp"], mse=mse, psnr=psnr(mse),
                 compressed_bytes=len(best["data"]), size_kb=len(best["data"])/1024,
                 encode_seconds=best["encode_seconds"], decode_seconds=decode_seconds,
                 search_seconds=search_seconds, target_bpp=target,
