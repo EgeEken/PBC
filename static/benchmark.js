@@ -2,9 +2,11 @@
 
 window.BenchmarkPage = (() => {
   const $ = id => document.getElementById(id);
-  const CODECS = ["PBC3","JPEG","JPEG2000","WEBP","JXL","AVIF","PNG"];
-  const COLORS = {PBC3:"#ff3b41",JPEG:"#7d8cff",JPEG2000:"#4fa3ff",WEBP:"#54c0ff",JXL:"#c084fc",AVIF:"#34d39a",PNG:"#ef19ef"};
-  const LABELS = {PBC3:"PBC",JPEG:"JPEG",JPEG2000:"JPEG2000",WEBP:"WebP",JXL:"JPEG XL",AVIF:"AVIF",PNG:"PNG"};
+  const CODECS = ["PBC3","JPEG","JPEG2000","WEBP","JXL","AVIF","PNG","PULSE","JPEG_AI","VVC"];
+  const EXPERIMENTAL=["PULSE","JPEG_AI","VVC"];
+  let experimental={}, experimentalVariants={};
+  const COLORS = {PBC3:"#ff3b41",JPEG:"#7d8cff",JPEG2000:"#4fa3ff",WEBP:"#54c0ff",JXL:"#c084fc",AVIF:"#34d39a",PNG:"#ef19ef",PULSE:"#f4aa45",JPEG_AI:"#ed729f",VVC:"#51c7ba"};
+  const LABELS = {PBC3:"PBC",JPEG:"JPEG",JPEG2000:"JPEG2000",WEBP:"WebP",JXL:"JPEG XL",AVIF:"AVIF",PNG:"PNG",PULSE:"PULSE",JPEG_AI:"JPEG AI",VVC:"VVC"};
   const charts = [
     {id:"rd", title:"Rate–distortion", x:"bpp", y:"quality", wide:true},
     {id:"eq", title:"Quality vs encode time", x:"encode_seconds", y:"quality"},
@@ -28,7 +30,7 @@ window.BenchmarkPage = (() => {
     return res.json();
   }
   function codecChecks(prefix) {
-    return CODECS.map(c=>'<label class="bm-codec" style="--codec:'+COLORS[c]+'"><input type="checkbox" value="'+c+'" checked><span>'+LABELS[c]+'</span></label>').join("");
+    return CODECS.map(c=>'<label class="bm-codec" style="--codec:'+COLORS[c]+'"><input type="checkbox" value="'+c+'" '+((prefix==="db-run"||prefix==="live-run")&&EXPERIMENTAL.includes(c)?"disabled":"checked")+'><span>'+LABELS[c]+'</span></label>').join("");
   }
   function chartMarkup(prefix) {
     return '<div class="bm-chart-grid">'+charts.map(c=>
@@ -47,13 +49,13 @@ window.BenchmarkPage = (() => {
       '<div class="bm-run-toolbar"><label class="bm-field bm-run-select">Result set<select id="db-run"><option value="latest">Latest complete multi-codec run</option></select></label><label class="bm-field">Min MP<input id="db-minmp" type="number" min="0" step=".1" placeholder="Any"></label><label class="bm-field">Max MP<input id="db-maxmp" type="number" min="0" step=".1" placeholder="Any"></label><button class="bm-btn" id="db-refresh">Refresh</button></div>'+
       '<p class="bm-note" id="db-coverage"></p><details class="bm-details" open><summary>Run a new dataset benchmark</summary><div class="bm-codecs" id="db-run-codecs">'+codecChecks("db-run")+'</div><div class="bm-controls"><label class="bm-field">Trials per configuration<select id="db-trials"><option>1</option><option>2</option><option selected>3</option><option>5</option></select></label><button class="primary-btn bm-primary" id="db-start">Run benchmark →</button><button class="bm-btn" id="db-pause" disabled>Pause</button><button class="bm-btn" id="db-stop" disabled>Stop</button></div><p class="bm-note">New runs are appended to the database. Existing runs are retained. The run uses the bundled dataset; only one benchmark can run at a time.</p></details>'+
       '<div class="bm-progress" id="db-progress" hidden><div class="bm-progress-track"><i></i></div><p id="db-progress-text"></p></div><p class="bm-status" id="db-status" role="status"></p></section>'+
-      '<section class="bm-results"><div class="bm-panel-heading"><h2>Benchmark results</h2><span class="bm-sub" id="db-count"></span></div>'+filters("db")+chartMarkup("db")+'<p class="bm-note">Speed bars average the displayed operating points; they are descriptive, not a matched-quality speed ranking. Curves use the measured points, without extrapolation. Historical runs may use different codec builds, settings and timing boundaries.</p><details class="bm-details"><summary>Measured points</summary><div id="db-table" class="bm-table-wrap"></div></details></section>'+
+      '<section class="bm-results"><div class="bm-panel-heading"><h2>Benchmark results</h2><span class="bm-sub" id="db-count"></span></div>'+filters("db")+chartMarkup("db")+'<p class="bm-note">Experimental codecs are opt-in. PULSE uses the portable CPU path; JPEG AI and VVC have implementation-specific timing boundaries (see codec tooltip). Speed bars average the displayed operating points; they are descriptive, not a matched-quality speed ranking. Curves use the measured points, without extrapolation. Historical runs may use different codec builds, settings and timing boundaries.</p><details class="bm-details"><summary>Measured points</summary><div id="db-table" class="bm-table-wrap"></div></details></section>'+
       '<section class="bm-panel bm-dataset"><div class="bm-panel-heading"><h2>Benchmark dataset</h2><span class="bm-sub" id="db-dataset-count"></span></div><p>The bundled <code>hpt_data</code> collection spans natural photography, illustrations, screenshots and other images with different source resolutions, detail levels and compression histories.</p><div id="db-gallery" class="bm-gallery"></div></section>';
     $("view-live").innerHTML=
       '<div class="bm-intro"><div><p class="eyebrow">PBC · Benchmarks</p><h1>Live benchmark</h1><p>Generate rate–distortion and latency curves on your own image.</p></div></div>'+
-      '<section class="bm-panel bm-live-input"><div class="bm-drop" id="live-drop"><input type="file" id="live-file" accept="image/*" hidden><img id="live-preview" hidden alt="Selected image"><div id="live-empty"><span class="bm-upload-icon">↥</span><strong>Drop an image, or <span>browse</span></strong><small>Up to 32 MP · 64 MiB</small></div></div><div class="bm-live-actions"><p id="live-name" class="bm-sub">No image selected</p><label class="bm-field bm-live-trials">Trials per configuration<select id="live-trials"><option>1</option><option>2</option><option selected>3</option><option>5</option></select></label><button class="primary-btn bm-primary" id="live-start" disabled>Run benchmark →</button><button class="bm-btn" id="live-pause" disabled>Pause</button><button class="bm-btn" id="live-stop" disabled>Stop</button></div>'+
+      '<section class="bm-panel bm-live-input"><div class="bm-drop" id="live-drop"><input type="file" id="live-file" accept="image/*" hidden><img id="live-preview" hidden alt="Selected image"><div id="live-empty"><span class="bm-upload-icon">↥</span><strong>Drop an image, or <span>browse</span></strong><small>Up to 32 MP · 64 MiB</small></div></div><div class="bm-live-actions"><p id="live-name" class="bm-sub">No image selected</p><div class="bm-codecs" id="live-run-codecs">'+codecChecks("live-run")+'</div><p id="experimental-status" class="bm-note"></p><label class="bm-field bm-live-trials">Trials per configuration<select id="live-trials"><option>1</option><option>2</option><option selected>3</option><option>5</option></select></label><button class="primary-btn bm-primary" id="live-start" disabled>Run benchmark →</button><button class="bm-btn" id="live-pause" disabled>Pause</button><button class="bm-btn" id="live-stop" disabled>Stop</button></div>'+
       '<div class="bm-progress" id="live-progress" hidden><div class="bm-progress-track"><i></i></div><p id="live-progress-text"></p></div><p class="bm-status" id="live-status" role="status"></p></section>'+
-      '<section class="bm-results"><div class="bm-panel-heading"><h2>Live results</h2><span class="bm-sub" id="live-count"></span></div>'+filters("live")+chartMarkup("live")+'<p class="bm-note">All quality metrics use source-resolution RGB reconstruction. PNG is a lossless reference. Encode timings include PBC reconstruction but exclude metric calculation, transport and quality-setting search.</p><details class="bm-details"><summary>Measured points</summary><div id="live-table" class="bm-table-wrap"></div></details></section>';
+      '<section class="bm-results"><div class="bm-panel-heading"><h2>Live results</h2><span class="bm-sub" id="live-count"></span></div>'+filters("live")+chartMarkup("live")+'<p class="bm-note">Experimental codecs are opt-in; max 13 MP. Their timing scopes differ from in-process codecs; see the codec tooltip. All quality metrics use source-resolution RGB reconstruction. PNG is a lossless reference. Encode timings include PBC reconstruction but exclude metric calculation, transport and quality-setting search.</p><details class="bm-details"><summary>Measured points</summary><div id="live-table" class="bm-table-wrap"></div></details></section>';
     const fullscreen=document.createElement("div");
     fullscreen.id="bm-fullscreen";fullscreen.hidden=true;
     fullscreen.innerHTML='<div class="bm-fs-panel"><div class="bm-panel-heading"><h2 id="bm-fs-title"></h2><button class="bm-btn" id="bm-fs-close">Close ×</button></div><div id="bm-fs-plot"></div></div>';
@@ -94,6 +96,25 @@ window.BenchmarkPage = (() => {
       $("live-pause").textContent=livePaused?"Continue":"Pause";
     };
     buildComparison();
+    loadExperimental();
+  }
+  async function loadExperimental(){
+    try{
+      const data=await json("/api/benchmark/experimental");
+      experimental=data.codecs;experimentalVariants=data.variants;
+      for(const id of ["db-run-codecs","live-run-codecs"]){
+        for(const input of $(id).querySelectorAll("input"))if(EXPERIMENTAL.includes(input.value)){
+          const info=experimental[input.value];
+          input.disabled=!info?.ready;
+          input.parentElement.title=info?.ready?"Experimental · "+data.profiles[input.value]:info?.reason||"Unavailable";
+        }
+      }
+      for(const side of ["left","right"]){
+        const select=$("bm-"+side+"-codec");
+        for(const option of select.options)if(EXPERIMENTAL.includes(option.value))option.disabled=!experimental[option.value]?.ready;
+      }
+      $("experimental-status").textContent=EXPERIMENTAL.map(c=>LABELS[c]+": "+(experimental[c]?.ready?"ready":"unavailable")).join(" · ")+" · Experimental, opt-in";
+    }catch(e){$("experimental-status").textContent="Experimental codec status unavailable";console.warn("Experimental codec availability",e);}
   }
   async function show(key="database") {
     build();visible=true;active=key;
@@ -261,7 +282,9 @@ window.BenchmarkPage = (() => {
       token=r.token;$("live-name").textContent=source.name+" · "+r.width+" × "+r.height;
     }
     try{
-      const {jobs}=await json("/api/benchmark/jobs",{signal:ctrl.signal});
+      const selected=[...$("live-run-codecs").querySelectorAll("input:checked")].map(x=>x.value);
+      if(!selected.length)throw Error("Select at least one codec");
+      const {jobs}=await json("/api/benchmark/jobs?"+new URLSearchParams({codecs:selected.join(",")}),{signal:ctrl.signal});
       total=jobs.length*trials;await upload();
       for(let trial=1;trial<=trials;trial++){
         const order=jobs.slice();
@@ -311,14 +334,14 @@ window.BenchmarkPage = (() => {
     window.addEventListener("keydown",e=>{if(e.key==="Escape"&&!modal.hidden){e.stopImmediatePropagation();closeImageCompare();}},{capture:true});
     for(const side of ["left","right"]){
       const codec=$("bm-"+side+"-codec");
-      codec.replaceChildren(...["Original",...CODECS].map(c=>new Option(LABELS[c]||c,c)));
+      codec.replaceChildren(...["Original",...CODECS].map(c=>{const o=new Option(LABELS[c]||c,c);if(EXPERIMENTAL.includes(c))o.disabled=!experimental[c]?.ready;return o;}));
       codec.onchange=()=>{fillVariants(side);loadComparisonSide(side);};
       $("bm-"+side+"-variant").onchange=()=>loadComparisonSide(side);
     }
   }
   function fillVariants(side,variant){
     const codec=$("bm-"+side+"-codec").value,select=$("bm-"+side+"-variant");
-    let options=codec==="Original"?[""]:codec==="PBC3"?["compression","balanced","quality","high_quality"]:codec==="PNG"?["lossless"]:Array.from({length:codec==="JPEG"?95:96},(_,i)=>"q"+(i+(codec==="JPEG"?1:0)));
+    let options=EXPERIMENTAL.includes(codec)?(experimentalVariants[codec]||[]).map(v=>v[0]):codec==="Original"?[""]:codec==="PBC3"?["compression","balanced","quality","high_quality"]:codec==="PNG"?["lossless"]:Array.from({length:codec==="JPEG"?95:96},(_,i)=>"q"+(i+(codec==="JPEG"?1:0)));
     select.replaceChildren(...options.map(v=>new Option(v.replaceAll("_"," "),v)));
     select.hidden=codec==="Original";
     select.value=options.includes(variant)?variant:codec==="PBC3"?"quality":options[0];

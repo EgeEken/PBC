@@ -22,6 +22,7 @@ from PBC3_animation import animate_pbc3
 from pbc3_types import BitReader
 import pbc3_ops as ops
 import pbc3_benchmark
+import experimental_codecs
 import pbc3_decoder
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -648,8 +649,20 @@ def benchmark_source(name: str):
 
 
 @app.get("/api/benchmark/jobs")
-def benchmark_jobs():
-    return {"jobs": pbc3_benchmark._jobs(None)}
+def benchmark_jobs(codecs: str = None):
+    selected = codecs.split(",") if codecs is not None else None
+    if selected is not None and (not selected or any(c not in pbc3_benchmark.CODECS for c in selected)):
+        raise HTTPException(400, "Invalid codec selection")
+    available = experimental_codecs.availability()
+    if selected and any(c in available and not available[c]["ready"] for c in selected):
+        raise HTTPException(400, "An experimental codec is unavailable")
+    return {"jobs": pbc3_benchmark._jobs(selected), "experimental": available}
+
+
+@app.get("/api/benchmark/experimental")
+def benchmark_experimental():
+    return {"codecs": experimental_codecs.availability(), "variants": experimental_codecs.VARIANTS,
+            "profiles": experimental_codecs.PROFILE, "max_pixels": experimental_codecs.MAX_PIXELS}
 
 
 _LIVE_SOURCES = {}
@@ -692,6 +705,11 @@ async def benchmark_point(request: Request, token: str = Form(...),
 
 
 def _benchmark_config(codec, variant):
+    if codec in experimental_codecs.VARIANTS:
+        try:
+            return experimental_codecs.variant_q(codec, variant)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
     if codec == "PBC3" and variant in pbc3_benchmark.PBC3_PRESETS:
         return None
     if codec == "PNG" and variant == "lossless":
@@ -733,6 +751,12 @@ def _benchmark_reconstruct(cancelled, raw, codec, variant):
         data = b""
     else:
         q = _benchmark_config(codec, variant)
+        if codec in experimental_codecs.VARIANTS:
+            data, rec, enc, dec = experimental_codecs.roundtrip(img, codec, q)
+            mse = rgb_mse(img, rec)
+            meta = dict(bpp=len(data)*8/(img.width*img.height), mse=mse, psnr=psnr(mse),
+                        encode_seconds=enc, decode_seconds=dec, bytes=len(data))
+            return image_result(meta, rec, b"", "full")
         t = time.perf_counter()
         if codec == "PBC3":
             cfg = getattr(PBC3Config, variant)(compute_final_mse=False, learned_filler_model_path=str(Path(_HERE) / "patch_policy.npz"))

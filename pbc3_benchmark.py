@@ -20,6 +20,7 @@ from PIL import Image, ImageOps, AvifImagePlugin
 
 from PBC3 import PBC3, preload_numba
 from pbc3_types import PBC3Config, BitReader
+import experimental_codecs
 
 # Native codec thread policy: one active coding thread for each measurement.
 os.environ["OPJ_NUM_THREADS"] = "1"
@@ -43,7 +44,8 @@ JP2_QUALITIES = (0, 1, 3, 5, 10, 20, 40, 70, 95)
 WEBP_QUALITIES = (0, 1, 3, 5, 10, 20, 40, 70, 95)
 JXL_QUALITIES = (0, 1, 3, 5, 10, 20, 40, 70, 95)
 AVIF_QUALITIES = (0, 1, 3, 5, 10, 20, 40, 70, 95)
-CODECS = ("PBC3", "JPEG", "JPEG2000", "WEBP", "JXL", "AVIF", "PNG")
+DEFAULT_CODECS = ("PBC3", "JPEG", "JPEG2000", "WEBP", "JXL", "AVIF", "PNG")
+CODECS = DEFAULT_CODECS + tuple(experimental_codecs.VARIANTS)
 
 JOB_LOCK = threading.Lock()
 MEASURE_LOCK = threading.Lock()
@@ -193,6 +195,10 @@ def _eval_pbc3(arr, preset):
 def _eval_codec(arr, fmt, q):
     pixels = arr.shape[0] * arr.shape[1]
     img = Image.fromarray(arr)
+    if fmt in experimental_codecs.VARIANTS:
+        data, rec, enc, dec = experimental_codecs.roundtrip(img, fmt, q)
+        mse = _mse(arr, np.asarray(rec))
+        return enc, dec, float(len(data)*8/pixels), mse, _psnr(mse)
     t = time.perf_counter()
     data = _encode_codec_bytes(img, fmt, q)
     enc = time.perf_counter() - t
@@ -218,7 +224,7 @@ def evaluate(arr, codec, variant, q):
 
 def _jobs(codecs):
     jobs = []
-    selected = set(codecs or CODECS)
+    selected = set(DEFAULT_CODECS if codecs is None else codecs)
     if "PBC3" in selected:
         jobs += [("PBC3", p, None) for p in PBC3_PRESETS]
     for codec, fmt, qs in (
@@ -232,6 +238,9 @@ def _jobs(codecs):
             jobs += [(codec, f"q{q}", q) for q in qs]
     if "PNG" in selected:
         jobs.append(("PNG", "lossless", 0))
+    for codec, variants in experimental_codecs.VARIANTS.items():
+        if codec in selected:
+            jobs.extend((codec, variant, q) for variant, q in variants)
     return jobs
 
 
@@ -239,7 +248,11 @@ def start(codecs=None, n_trials=1):
     global _THREAD
     try:
         n_trials = max(1, min(5, int(n_trials or 1)))
-        selected = [c for c in (codecs or CODECS) if c in CODECS]
+        selected = [c for c in (DEFAULT_CODECS if codecs is None else codecs) if c in CODECS]
+        available = experimental_codecs.availability()
+        unavailable = [c for c in selected if c in available and not available[c]["ready"]]
+        if unavailable:
+            return {"error": "Unavailable codecs: " + ", ".join(unavailable)}
     except (ValueError, TypeError):
         return {"error": "Invalid benchmark options"}
     if not selected or not JOB_LOCK.acquire(blocking=False):
@@ -313,6 +326,8 @@ def _run(codecs, n_trials):
                         codec_revision=PBC3.CODEC_REVISION, rng_mode="release", seed=2003,
                         python=platform.python_version(), platform=platform.platform(), cpu=platform.processor(),
                         pillow=PIL.__version__, numpy=np.__version__, numba=numba.__version__,
+                        experimental_codecs={c: experimental_codecs.availability()[c] for c in codecs if c in experimental_codecs.VARIANTS},
+                        experimental_profiles={c: experimental_codecs.PROFILE[c] for c in codecs if c in experimental_codecs.VARIANTS},
                         preprocessing="EXIF transpose, RGB; source-resolution reconstruction",
                         timings="warmed codec calls, encode includes PBC preview, excludes metric calculation and file IO",
                         source_sha256={name: hashlib.sha256((Path(PROJECT_DIR)/name).read_bytes()).hexdigest()

@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Optional installations: a failed upstream build cannot disable the PBC application.
+set -uo pipefail
+export PBC_EXPERIMENTAL_ROOT=/opt/pbc-experimental
+root="$PBC_EXPERIMENTAL_ROOT"
+export UV_PYTHON_INSTALL_DIR="$root/python"
+export UV_CACHE_DIR=/tmp/uv-cache
+export MAX_JOBS=2
+mkdir -p "$root/bin"
+clone_pin() {
+  git init -q "$2" && git -C "$2" remote add origin "$1" &&
+  git -C "$2" fetch --depth 1 origin "$3" && git -C "$2" checkout -q FETCH_HEAD
+}
+venv() {
+  uv python install 3.12.10 &&
+  uv venv --python 3.12.10 --seed "$1" &&
+  "$1/bin/python" -m pip install --no-cache-dir torch==2.5.0 torchvision==0.20.0 --index-url https://download.pytorch.org/whl/cpu
+}
+install_pulse() {
+  clone_pin https://github.com/microsoft/GenCodec.git "$root/GenCodec" cdb5a73508b6206676aca800fe7f5b3ffc24b218 &&
+  venv "$root/pulse-env" &&
+  "$root/pulse-env/bin/python" -m pip install --no-cache-dir "$root/GenCodec/PULSE[download]" &&
+  (cd "$root/GenCodec/PULSE" && "$root/pulse-env/bin/python" download_models.py --models pulse-mse)
+}
+install_jpegai() {
+  clone_pin https://github.com/ssoufiene/jpeg_ai_starter.git "$root/jpeg-ai" 10c5c503172445f7853cf29d67398d71262a9d7d &&
+  venv "$root/jpeg-ai/.venv" &&
+  (cd "$root/jpeg-ai" &&
+    .venv/bin/python -m pip install --no-cache-dir -r ubuntu/requirements-base.txt &&
+    JPEG_AI_SKIP_TRAINING_MODELS=1 bash ubuntu/download_official_models.sh &&
+    .venv/bin/python scripts/build_native_extensions.py)
+}
+install_vvc() {
+  clone_pin https://github.com/fraunhoferhhi/vvenc.git "$root/vvenc" 02244dad67260010348e59a34a68e82dbdeeeb2e &&
+  clone_pin https://github.com/fraunhoferhhi/vvdec.git "$root/vvdec" ee4f53990b326b770aa9b372837efec78f9e4db6 &&
+  cmake -S "$root/vvenc" -B "$root/vvenc/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF &&
+  cmake --build "$root/vvenc/build" --target vvencapp -j2 &&
+  cmake -S "$root/vvdec" -B "$root/vvdec/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF &&
+  cmake --build "$root/vvdec/build" --target vvdecapp -j2 &&
+  cp "$(find "$root/vvenc" -type f -name vvencapp -print -quit)" "$root/bin/" &&
+  cp "$(find "$root/vvdec" -type f -name vvdecapp -print -quit)" "$root/bin/"
+}
+check_codec() {
+  local name="$1" fn="$2"
+  echo "[experimental] installing $name"
+  if "$fn" && python /app/experimental/smoke.py "$name"; then
+    echo "[experimental] $name ready"
+  else
+    printf '{"ready":false,"reason":"Installation or roundtrip smoke failed; see Docker build log"}\n' > "$root/$name.json"
+    echo "[experimental] $name unavailable"
+  fi
+}
+check_codec PULSE install_pulse
+check_codec JPEG_AI install_jpegai
+check_codec VVC install_vvc
+rm -rf "$UV_CACHE_DIR" "$root/vvenc/build" "$root/vvdec/build"
