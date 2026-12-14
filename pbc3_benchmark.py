@@ -16,15 +16,21 @@ import numba
 from functools import lru_cache
 
 import numpy as np
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, AvifImagePlugin
 
 from PBC3 import PBC3, preload_numba
 from pbc3_types import PBC3Config, BitReader
 
+# Native codec thread policy: one active coding thread for each measurement.
+os.environ["OPJ_NUM_THREADS"] = "1"
+AvifImagePlugin.DEFAULT_MAX_THREADS = 1
+
 try:
-    import pillow_jxl  # noqa: F401
-except Exception:
-    pillow_jxl = None
+    from pillow_jxl import JpegXLImagePlugin
+except ImportError:
+    JpegXLImagePlugin = None
+if JpegXLImagePlugin is not None:
+    JpegXLImagePlugin.DECODE_THREADS = 0  # libjxl: zero worker threads, caller only
 
 PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(PROJECT_DIR, "hpt_data")
@@ -156,6 +162,8 @@ def _encode_codec_bytes(img, fmt, q):
         img.save(buf, format="PNG")
     elif fmt == "AVIF":
         img.save(buf, format=fmt, quality=int(q), speed=6, max_threads=1)
+    elif fmt == "JXL":
+        img.save(buf, format=fmt, quality=int(q), num_threads=0)
     else:
         img.save(buf, format=fmt, quality=int(q))
     return buf.getvalue()
@@ -299,7 +307,7 @@ def _run(codecs, n_trials):
         with _LOCK:
             _STATE.update(total=total, run_id=run_id)
         metadata = dict(n_trials=n_trials, images=[im["name"] for im in images], codecs=codecs,
-                        jobs=[list(j) for j in jobs], label="PBC 3.1 / v16 — unified benchmark",
+                        jobs=[list(j) for j in jobs], label="PBC 3.1 / v16 — single-thread benchmark", thread_policy="single-thread-v1",
                         codec_revision=PBC3.CODEC_REVISION, rng_mode="release", seed=2003,
                         python=platform.python_version(), platform=platform.platform(), cpu=platform.processor(),
                         pillow=PIL.__version__, numpy=np.__version__, numba=numba.__version__,
@@ -309,7 +317,7 @@ def _run(codecs, n_trials):
                             for name in ("PBC3.py","pbc3_ops.py","pbc3_heads.py","learned_filler.py","pbc3_features.py","pbc3_types.py","pbc3_entropy.py","pbc3_exact_search.py","pbc3_resize.py")},
                         model_sha256=hashlib.sha256((Path(PROJECT_DIR)/"patch_policy.npz").read_bytes()).hexdigest(),
                         input_sha256={p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in dataset_paths()},
-                        native_codec_settings={"AVIF": {"speed": 6, "max_threads": 1}, "JPEG": "Pillow defaults except quality", "JPEG2000": "Pillow rates ladder", "WEBP": "Pillow defaults except quality", "JXL": "plugin defaults except quality", "PNG": "Pillow defaults"},
+                        native_codec_settings={"PBC3": {"NUMBA_NUM_THREADS": numba.get_num_threads()}, "AVIF": {"speed": 6, "max_threads": 1, "decode_max_threads": AvifImagePlugin.DEFAULT_MAX_THREADS}, "JPEG": "single-threaded Pillow/libjpeg path", "JPEG2000": {"quality_mode": "rates", "OPJ_NUM_THREADS": os.environ["OPJ_NUM_THREADS"]}, "WEBP": "single-threaded Pillow/libwebp path", "JXL": {"num_threads": 0, "decode_threads": JpegXLImagePlugin.DECODE_THREADS if JpegXLImagePlugin is not None else None, "effort": 7}, "PNG": "single-threaded Pillow/zlib path"},
                         presets={p: vars(getattr(PBC3Config,p)(compute_final_mse=False)) for p in PBC3_PRESETS})
         done = 0
         con = _connect()

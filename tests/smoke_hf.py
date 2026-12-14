@@ -27,6 +27,23 @@ def multipart(response):
 
 
 def main():
+    import os
+    import numba
+    from PIL import AvifImagePlugin
+    from pillow_jxl import JpegXLImagePlugin
+    from unittest.mock import patch
+
+    assert numba.get_num_threads() == 1
+    assert os.environ["OPJ_NUM_THREADS"] == "1"
+    assert AvifImagePlugin.DEFAULT_MAX_THREADS == 1
+    assert JpegXLImagePlugin.DECODE_THREADS == 0
+    with patch.object(Image.Image, "save") as save:
+        benchmark._encode_codec_bytes(Image.new("RGB", (16, 16)), "JXL", 30)
+        assert save.call_args.kwargs["num_threads"] == 0
+        benchmark._encode_codec_bytes(Image.new("RGB", (16, 16)), "AVIF", 30)
+        assert save.call_args.kwargs["max_threads"] == 1
+        assert save.call_args.kwargs["speed"] == 6
+
     event = threading.Event()
     arr = np.random.default_rng(2003).integers(0, 256, (96, 96, 3), dtype=np.uint8)
     image = Image.fromarray(arr)
