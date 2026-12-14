@@ -9,6 +9,7 @@ import tempfile
 import time
 
 from PIL import Image
+from experimental_matching import JPEG_AI_MATCH_RANGE
 
 ROOT = Path(os.environ.get("PBC_EXPERIMENTAL_ROOT", "/opt/pbc-experimental"))
 HERE = Path(__file__).resolve().parent
@@ -78,6 +79,10 @@ def availability():
     result["PULSE"]["optimized_probe"] = optimized
     if result["PULSE"]["backend"] == "optimized":
         result["PULSE"]["active_smoke"] = optimized
+        if "registry_ready" in optimized:
+            result["PULSE"]["registry_ready"] = optimized["registry_ready"]
+            result["PULSE"]["registry_smoke"] = optimized.get("registry_smoke")
+            result["PULSE"]["registry_error"] = optimized.get("registry_error")
     return result
 
 
@@ -119,37 +124,60 @@ def _run(args, cwd=None, stage="Experimental codec"):
     return elapsed
 
 
-def _pulse(source, bit, rec, q, work, backend):
+def _pulse(source, bit, rec, q, work, backend, mode="roundtrip"):
     timing = work / "pulse.json"
     _run([ROOT/"pulse-env/bin/python", HERE/"experimental/pulse_worker.py",
-          ROOT/"GenCodec/PULSE/checkpoints/pulse-mse", source, bit, rec, str(q), timing, backend],
-         cwd=ROOT/"GenCodec/PULSE")
+          ROOT/"GenCodec/PULSE/checkpoints/pulse-mse", source, bit, rec, str(q), timing, backend, mode],
+         cwd=ROOT/"GenCodec/PULSE", stage=f"PULSE {mode} qp{q}")
     times = json.loads(timing.read_text())
+    if mode == "encode":
+        return bit.read_bytes(), times["encode_seconds"]
+    if mode == "decode":
+        return times["decode_seconds"]
     return bit.read_bytes(), times["encode_seconds"], times["decode_seconds"]
 
 
-def _jpegai(source, rec, q, work):
-    base = ROOT/"jpeg-ai"
+def _jpegai_bit(work, q):
     bitdir = work/"bit"
-    bitdir.mkdir()
-    bit = bitdir/f"JPEG_AI_00001_TE_{q:03d}.bits"
-    enc_t, dec_t = work/"encode.json", work/"decode.json"
-    cmd = [base/".venv/bin/python", HERE/"experimental/jpegai_worker.py"]
-    _run([*cmd, "encode", enc_t, source, bit,
-          "-target_bpps", str(q), "--cfg", "cfg/tools_on.json", "cfg/profiles/high.json",
-          "--models_dir_name", "models", "--rec_bitdepth", "8"], cwd=base, stage="JPEG AI encode r"+str(q))
-    _run([*cmd, "decode", dec_t, bit, rec, "--device", "cpu",
-          "--models_dir_name", "models", "--rec_bitdepth", "8"], cwd=base, stage="JPEG AI decode r"+str(q))
-    return bit.read_bytes(), json.loads(enc_t.read_text()), json.loads(dec_t.read_text())
+    bitdir.mkdir(exist_ok=True)
+    return bitdir/f"JPEG_AI_00001_TE_{q:03d}.bits"
 
 
-def _vvc(img, source, bit, rec, q, work):
+def _jpegai_encode(source, bit, q, work, *, match=False):
+    base = ROOT/"jpeg-ai"
+    timing = work/"encode.json"
+    rate_args = ["--set_target_bpp" if match else "-target_bpps", str(q)]
+    _run([base/".venv/bin/python", HERE/"experimental/jpegai_worker.py",
+          "match_encode" if match else "encode", timing, source, bit,
+          *rate_args, "--cfg", "cfg/tools_on.json", "cfg/profiles/high.json",
+          "--models_dir_name", "models", "--rec_bitdepth", "8"], cwd=base,
+         stage="JPEG AI encode r"+str(q))
+    return bit.read_bytes(), json.loads(timing.read_text())
+
+
+def _jpegai_decode(bit, rec, q, work):
+    base = ROOT/"jpeg-ai"
+    timing = work/"decode.json"
+    _run([base/".venv/bin/python", HERE/"experimental/jpegai_worker.py",
+          "decode", timing, bit, rec, "--device", "cpu",
+          "--models_dir_name", "models", "--rec_bitdepth", "8"], cwd=base,
+         stage="JPEG AI decode r"+str(q))
+    return json.loads(timing.read_text())
+
+
+def _jpegai(source, rec, q, work):
+    bit = _jpegai_bit(work, q)
+    data, enc = _jpegai_encode(source, bit, q, work)
+    return data, enc, _jpegai_decode(bit, rec, q, work)
+
+
+def _vvc_encode(img, source, bit, q, work):
     import numpy as np
     w, h = img.size
     pw, ph = max(64, (w+7)//8*8), max(64, (h+7)//8*8)
     if (pw, ph) != (w, h):
         Image.fromarray(np.pad(np.asarray(img), ((0, ph-h), (0, pw-w), (0, 0)), mode="edge")).save(source, compress_level=1)
-    raw, decoded = work/"source.yuv", work/"decoded.y4m"
+    raw = work/"source.yuv"
     ff = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-threads", "1", "-filter_threads", "1"]
     _run([*ff, "-i", source, "-vf", "scale=out_color_matrix=bt601:out_range=tv,format=yuv420p",
           "-frames:v", "1", "-threads", "1", "-f", "rawvideo", raw])
@@ -158,9 +186,14 @@ def _vvc(img, source, bit, rec, q, work):
                 "--qp", str(q), "--threads", "1", "--mtprofile", "0", "--qpa", "0",
                 "--intraperiod", "1", "--refreshtype", "idr", "--additional", "MCTF=0:BIM=0"])
     # Count the original dimensions in an eight-byte still-image wrapper.
-    data = struct.pack(">II", w, h) + bit.read_bytes()
+    return struct.pack(">II", w, h) + bit.read_bytes(), enc
+
+
+def _vvc_decode(data, bit, rec, work):
     dw, dh = struct.unpack(">II", data[:8])
     bit.write_bytes(data[8:])
+    decoded = work/"decoded.y4m"
+    ff = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-threads", "1", "-filter_threads", "1"]
     dec = _run([ROOT/"bin/vvdecapp", "-b", bit, "-o", decoded, "--threads", "1", "--y4m"])
     _run([*ff, "-i", decoded, "-vf", "scale=in_color_matrix=bt601:in_range=tv:out_range=pc,format=rgb24",
           "-frames:v", "1", "-threads", "1", rec])
@@ -169,12 +202,17 @@ def _vvc(img, source, bit, rec, q, work):
             raise ValueError("VVC reconstruction is smaller than the source")
         crop = image.convert("RGB").crop((0, 0, dw, dh))
     crop.save(rec, compress_level=1)
-    return data, enc, dec
+    return dec
 
 
-def roundtrip(img, codec, q, *, require_ready=True, pulse_mode=None):
-    if codec not in VARIANTS or q not in dict(VARIANTS[codec]).values():
-        raise ValueError("Invalid experimental codec/configuration")
+def _vvc(img, source, bit, rec, q, work):
+    data, enc = _vvc_encode(img, source, bit, q, work)
+    return data, enc, _vvc_decode(data, bit, rec, work)
+
+
+def _validate_image(img, codec, require_ready=True):
+    if codec not in VARIANTS:
+        raise ValueError("Invalid experimental codec")
     if require_ready and not availability()[codec]["ready"]:
         raise RuntimeError(codec + " is not available in this deployment")
     img = img.convert("RGB")
@@ -182,6 +220,13 @@ def roundtrip(img, codec, q, *, require_ready=True, pulse_mode=None):
         raise ValueError("Experimental codecs currently support up to 13 MP")
     if codec == "JPEG_AI" and min(img.size) < 161:
         raise ValueError("JPEG AI requires both dimensions to be at least 161 pixels")
+    return img
+
+
+def roundtrip(img, codec, q, *, require_ready=True, pulse_mode=None):
+    if codec not in VARIANTS or q not in dict(VARIANTS[codec]).values():
+        raise ValueError("Invalid experimental codec/configuration")
+    img = _validate_image(img, codec, require_ready)
     with tempfile.TemporaryDirectory(prefix="pbc-codec-") as directory:
         work = Path(directory)
         source, rec = work/"00001_TE.png", work/"decoded.png"
@@ -199,3 +244,50 @@ def roundtrip(img, codec, q, *, require_ready=True, pulse_mode=None):
         if not data or reconstruction.size != img.size or not (0 < enc < TIMEOUT and 0 < dec < TIMEOUT):
             raise ValueError("Invalid experimental codec roundtrip")
         return data, reconstruction, enc, dec
+
+
+def encode_candidate(img, codec, q, *, pulse_mode=None, require_ready=True):
+    img = _validate_image(img, codec, require_ready)
+    bounds = {"PULSE": (0, 7), "VVC": (0, 63), "JPEG_AI": JPEG_AI_MATCH_RANGE}
+    lo, hi = bounds[codec]
+    if not isinstance(q, int) or not lo <= q <= hi:
+        raise ValueError("Invalid registry rate configuration")
+    with tempfile.TemporaryDirectory(prefix="pbc-match-enc-") as directory:
+        work = Path(directory)
+        source, rec = work/"00001_TE.png", work/"unused.png"
+        img.save(source, compress_level=1)
+        if codec == "PULSE":
+            data, enc = _pulse(source, work/"image.pulse", rec, q, work,
+                               pulse_mode or pulse_backend(), mode="encode")
+        elif codec == "JPEG_AI":
+            data, enc = _jpegai_encode(source, _jpegai_bit(work, q), q, work, match=True)
+        else:
+            data, enc = _vvc_encode(img, source, work/"image.266", q, work)
+        if not data or not 0 < enc < TIMEOUT:
+            raise ValueError("Invalid experimental encode")
+        return data, enc
+
+
+def decode_candidate(data, codec, q, size, *, pulse_mode=None):
+    with tempfile.TemporaryDirectory(prefix="pbc-match-dec-") as directory:
+        work = Path(directory)
+        rec = work/"decoded.png"
+        if codec == "PULSE":
+            bit = work/"image.pulse"
+            bit.write_bytes(data)
+            dec = _pulse(work/"unused.png", bit, rec, q, work,
+                         pulse_mode or pulse_backend(), mode="decode")
+        elif codec == "JPEG_AI":
+            bit = _jpegai_bit(work, q)
+            bit.write_bytes(data)
+            dec = _jpegai_decode(bit, rec, q, work)
+        elif codec == "VVC":
+            dec = _vvc_decode(data, work/"image.266", rec, work)
+        else:
+            raise ValueError("Invalid experimental codec")
+        with Image.open(rec) as decoded:
+            reconstruction = decoded.convert("RGB")
+            reconstruction.load()
+        if reconstruction.size != size or not 0 < dec < TIMEOUT:
+            raise ValueError("Invalid experimental decode")
+        return reconstruction, dec

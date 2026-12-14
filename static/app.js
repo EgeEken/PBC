@@ -713,8 +713,8 @@ function card(d) {
     .map(row=>row.filter(k=>!d[k+"_image"])).filter(row=>row.length);
   const compareBlock=(!d.decoded && d.original_image && compareRows.length)
     ? '<div class="compare-codecs"><span class="k">Compare to:</span>'+compareRows.map(row=>'<div class="compare-codec-row">'+row.map(k=>{
-      const info=registryAvailability[EXPERIMENTAL_REGISTRY[k]], disabled=!!EXPERIMENTAL_REGISTRY[k]&&!info?.ready;
-      return '<button class="chip" data-act="cmp-'+k+'" style="color:'+CODEC_COLOR[k]+';border-color:'+CODEC_COLOR[k]+'" '+(disabled?'disabled title="Codec unavailable in this deployment"':'')+'>'+CODEC_LABEL[k]+'</button>';
+      const info=registryAvailability[EXPERIMENTAL_REGISTRY[k]], disabled=!!EXPERIMENTAL_REGISTRY[k]&&(!info?.ready||info.registry_ready===false);
+      return '<button class="chip" data-act="cmp-'+k+'" style="color:'+CODEC_COLOR[k]+';border-color:'+CODEC_COLOR[k]+'" '+(disabled?'disabled title="Codec or registry matching unavailable in this deployment"':'')+'>'+CODEC_LABEL[k]+'</button>';
     }).join("")+'</div>').join("")+'</div>' : "";
   const haveAnim = !!d.animation_url;
   const animBlock = d.pbcBlob
@@ -817,7 +817,8 @@ async function compareCodec(d, codec, btn) {
     try{await decoded.decode();}catch(e){URL.revokeObjectURL(url);throw e;}
     if(d.deleted){URL.revokeObjectURL(url);return;}
     d[codec+"_image"]=url;
-    for(const k of ["bpp","q","variant","mse","psnr","size_kb","compressed_bytes","encode_seconds","decode_seconds","target_gap","search_seconds"]) d[codec+"_"+k]=done[k];
+    for(const k of ["bpp","q","variant","mse","psnr","size_kb","compressed_bytes","encode_seconds","decode_seconds","target_gap","search_seconds","match_status","match_error","match_probes"]) d[codec+"_"+k]=done[k];
+    if(done.match_probes)console.info("[PBC match]",label,{target:done.target_bpp,actual:done.bpp,status:done.match_status,probes:done.match_probes,error:done.match_error});
     if (!Number.isFinite(d.decode_seconds)) d.decode_seconds=done.pbc_decode_seconds;
     d.mse=done.pbc_mse;d.psnr=done.pbc_psnr;
     setJobState(job,"done",label+" "+(done.variant||("q"+done.q)));
@@ -1033,7 +1034,7 @@ function renderComparisonDashboard(d) {
   const rows=[{name:"PBC",color:PBC_COLOR,mse:d.mse,psnr:d.psnr,bpp:d.bpp,encode_seconds:d.encode_seconds,decode_seconds:d.decode_seconds}];
   for(const k of CODEC_ORDER){
     if(!d[k+"_image"])continue;
-    const r={name:CODEC_LABEL[k],color:CODEC_COLOR[k]};
+    const r={name:CODEC_LABEL[k],color:CODEC_COLOR[k],codec:k};
     for(const key of ["mse","psnr","bpp","encode_seconds","decode_seconds"])r[key]=d[k+"_"+key];
     rows.push(r);
   }
@@ -1057,6 +1058,12 @@ function renderComparisonDashboard(d) {
       const bar=document.createElement("div");bar.style.background=r.color;bar.style.width=(Number.isFinite(r[key])?r[key]/max*100:0)+"%";track.append(bar);
       const value=document.createElement("span");value.textContent=Number.isFinite(r[key])?fmt(r[key]):"—";
       if(key==="mse" && Number.isFinite(r.psnr)) value.title=r.psnr.toFixed(2)+" dB PSNR";
+      if(key==="bpp" && r.codec && Number.isFinite(d[r.codec+"_target_gap"])){
+        const k=r.codec, gap=d[k+"_target_gap"]*100;
+        value.title=(d[k+"_variant"]||("q"+d[k+"_q"]))+" · target "+d.bpp.toFixed(5)+" bpp · "+(gap>=0?"+":"")+gap.toFixed(1)+"%"+(d[k+"_match_status"]?" · "+d[k+"_match_status"].replaceAll("_"," "):"");
+        if(d[k+"_match_probes"])value.title+="\nProbes: "+d[k+"_match_probes"].map(p=>p.q+": "+p.bpp.toFixed(5)).join(", ");
+        if(d[k+"_match_error"])value.title+="\n"+d[k+"_match_error"];
+      }
       line.append(label,track,value);el.append(line);
     }
     layout.append(el);

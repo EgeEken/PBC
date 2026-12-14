@@ -29,5 +29,21 @@ if codec == "PULSE":
     record["model_sha256"] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in bundle.iterdir() if p.is_file()}
 if codec == "JPEG_AI":
     record["model_archive_sha256"] = "3a1ce4968d2d8f13d420542d32556cd1844cdc688a7e946c6df5da77a5f1e533"
+# Validate the registry-only path independently, including a setting outside
+# the old benchmark ladder. A failure must not disable the benchmark codec.
+match_q = {"PULSE": 7, "JPEG_AI": 120, "VVC": 18}[codec]
+try:
+    stream, enc = codecs.encode_candidate(image, codec, match_q, pulse_mode=pulse_mode, require_ready=False)
+    reconstructed, dec = codecs.decode_candidate(stream, codec, match_q, image.size, pulse_mode=pulse_mode)
+    match_mse = float(np.mean((np.asarray(image, dtype=np.float32)-np.asarray(reconstructed, dtype=np.float32))**2))
+    assert np.isfinite(match_mse)
+    record["registry_ready"] = True
+    record["registry_smoke"] = dict(q=match_q, bytes=len(stream), bpp=len(stream)*8/(image.width*image.height),
+                                    mse=match_mse, encode_seconds=enc, decode_seconds=dec)
+except Exception as exc:
+    record["registry_ready"] = False
+    record["registry_error"] = str(exc)[:900]
+    print(f"[experimental] {codec} registry smoke failed: {exc}", flush=True)
+
 (root/("PULSE_OPT.json" if pulse_mode == "optimized" else codec+".json")).write_text(json.dumps(record))
 print(json.dumps(record), flush=True)

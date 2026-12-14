@@ -76,9 +76,12 @@ def main():
     import experimental_codecs
     fake_data = b"x" * max(1, len(stream))
     with patch.object(experimental_codecs, "availability", return_value={"PULSE": {"ready": True}}), \
-         patch.object(experimental_codecs, "roundtrip", return_value=(fake_data, image, .25, .125)):
+         patch.object(experimental_codecs, "encode_candidate", return_value=(fake_data, .25)) as encode, \
+         patch.object(experimental_codecs, "decode_candidate", return_value=(image, .125)) as decode:
         matched = multipart(server._compare(event, source, stream, "PULSE", meta["bpp"]))
         experimental_meta = json.loads(matched["metadata"])
+        assert encode.call_count == 1 and decode.call_count == 1
+        assert experimental_meta["match_status"] == "matched"
         assert experimental_meta["variant"] == "qp0"
         assert experimental_meta["compressed_bytes"] == len(fake_data)
         assert experimental_meta["encode_seconds"] == .25 and experimental_meta["decode_seconds"] == .125

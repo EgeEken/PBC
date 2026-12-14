@@ -23,6 +23,7 @@ from pbc3_types import BitReader
 import pbc3_ops as ops
 import pbc3_benchmark
 import experimental_codecs
+from experimental_matching import match_rate
 import pbc3_decoder
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -850,32 +851,22 @@ def _compare(cancelled, raw, pbc, fmt, target):
     t = time.perf_counter()
     best = None
     if fmt in experimental_codecs.VARIANTS:
-        if not experimental_codecs.availability()[fmt]["ready"]:
-            raise HTTPException(503, f"{fmt} is unavailable")
-        # These codecs have sparse rate ladders and expensive model initialization.
-        # Probe the low-rate end first; at most three actual roundtrips per match.
-        variants = experimental_codecs.VARIANTS[fmt]
-        lo, hi = 0, len(variants)-1
-        for _ in range(3):
+        info = experimental_codecs.availability()[fmt]
+        if not info["ready"] or info.get("registry_ready") is False:
+            raise HTTPException(503, f"{fmt} registry matching is unavailable: {info.get('registry_error') or info.get('reason') or 'roundtrip not validated'}")
+        pulse_mode = experimental_codecs.pulse_backend() if fmt == "PULSE" else None
+        try:
+            best = match_rate(fmt, target, pixels,
+                              lambda q: experimental_codecs.encode_candidate(img, fmt, q, pulse_mode=pulse_mode),
+                              cancelled.is_set)
             if cancelled.is_set():
                 return Response(status_code=499)
-            i = lo if best is None else (lo+hi)//2
-            variant, q = variants[i]
-            try:
-                data, rec, enc, dec = experimental_codecs.roundtrip(img, fmt, q)
-            except (RuntimeError, ValueError) as exc:
-                raise HTTPException(400, f"{fmt} {variant}: {exc}") from exc
-            bpp = len(data)*8/pixels
-            if best is None or abs(bpp-target)<abs(best["bpp"]-target):
-                best = dict(q=q, variant=variant, bpp=bpp, data=data, rec=rec, encode_seconds=enc, decode_seconds=dec)
-            if abs(bpp-target)/target<.02 or (i==0 and bpp>=target):
-                break
-            if bpp<target:
-                lo=i+1
-            else:
-                hi=i-1
-            if lo>hi:
-                break
+        except InterruptedError:
+            return Response(status_code=499)
+        except (RuntimeError, ValueError, OSError) as exc:
+            raise HTTPException(400, f"{fmt}: {exc}") from exc
+        print(f"[match] {fmt} target={target:.6f} achieved={best['bpp']:.6f} "
+              f"status={best['match_status']} probes={best['match_probes']} error={best['match_error']}", flush=True)
     else:
         for m in _match_codec_gen(enc_img, fmt, target, pixels):
             if cancelled.is_set():
@@ -886,7 +877,13 @@ def _compare(cancelled, raw, pbc, fmt, target):
     if not best:
         raise HTTPException(400, f"{fmt} encoding unavailable")
     if fmt in experimental_codecs.VARIANTS:
-        rec, decode_seconds = best["rec"], best["decode_seconds"]
+        if cancelled.is_set():
+            return Response(status_code=499)
+        try:
+            rec, decode_seconds = experimental_codecs.decode_candidate(best["data"], fmt, best["q"], img.size,
+                                                                         pulse_mode=pulse_mode)
+        except (RuntimeError, ValueError, OSError) as exc:
+            raise HTTPException(400, f"{fmt} {best['variant']} decode: {exc}") from exc
     else:
         t = time.perf_counter()
         with Image.open(io.BytesIO(best["data"])) as decoded:
@@ -905,7 +902,9 @@ def _compare(cancelled, raw, pbc, fmt, target):
                 encode_seconds=best["encode_seconds"], decode_seconds=decode_seconds,
                 search_seconds=search_seconds, target_bpp=target,
                 pbc_decode_seconds=pbc_decode_seconds, pbc_mse=pbc_mse,
-                pbc_psnr=psnr(pbc_mse), target_gap=(best["bpp"] / target - 1))
+                pbc_psnr=psnr(pbc_mse), target_gap=(best["bpp"] / target - 1),
+                match_status=best.get("match_status"), match_error=best.get("match_error"),
+                match_probes=best.get("match_probes"))
     # Full-resolution lossless reconstruction, binary instead of JSON/base64.
     return image_result(meta, rec, best["data"], "full")
 
