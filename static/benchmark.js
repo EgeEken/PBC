@@ -345,27 +345,45 @@ window.BenchmarkPage = (() => {
   }
   async function loadComparisonSide(side){
     const state=compareSides[side],frame=$("bm-"+side+"-frame"),img=frame.querySelector("img"),loader=frame.querySelector("span");
-    state.ctrl?.abort();if(state.url)URL.revokeObjectURL(state.url);state.url=null;
+    state.ctrl?.abort();if(state.url)URL.revokeObjectURL(state.url);state.url=null;state.meta=null;state.original=false;
     const ctrl=new AbortController();state.ctrl=ctrl;
     const codec=$("bm-"+side+"-codec").value,variant=$("bm-"+side+"-variant").value,source=compareSource;
-    img.hidden=true;img.removeAttribute("src");loader.hidden=false;loader.textContent="Loading…";$("bm-"+side+"-stats").textContent="";
+    img.hidden=true;img.removeAttribute("src");loader.hidden=false;loader.textContent="Loading…";renderComparisonStats();
     try{
-      const fd=new FormData();fd.append("image",source);fd.append("codec",codec);fd.append("variant",variant);
-      const res=await fetch("/api/benchmark/reconstruct",{method:"POST",body:fd,signal:ctrl.signal});
-      if(!res.ok)throw Error(await res.text());
-      const parts=await res.formData(),meta=JSON.parse(parts.get("metadata"));
+      let blob=source,meta=null;
+      if(codec!=="Original"){
+        const fd=new FormData();fd.append("image",source);fd.append("codec",codec);fd.append("variant",variant);
+        const res=await fetch("/api/benchmark/reconstruct",{method:"POST",body:fd,signal:ctrl.signal});
+        if(!res.ok)throw Error(await res.text());
+        const parts=await res.formData();meta=JSON.parse(parts.get("metadata"));blob=parts.get("preview");
+      }
       if(ctrl.signal.aborted)return;
-      const url=URL.createObjectURL(parts.get("preview"));state.url=url;img.src=url;
+      const url=URL.createObjectURL(blob);state.url=url;img.src=url;
       await img.decode();if(ctrl.signal.aborted)return;
       img.hidden=false;loader.hidden=true;
-      $("bm-"+side+"-stats").textContent=codec==="Original"?"Original":number(meta.bpp,5)+" bpp · MSE "+number(meta.mse,2)+" · Encode "+fmtTime(meta.encode_seconds)+" · Decode "+fmtTime(meta.decode_seconds);
-    }catch(e){if(!ctrl.signal.aborted)loader.textContent="Could not load reconstruction";}
+      state.meta=meta;state.original=codec==="Original";renderComparisonStats();
+    }catch(e){if(!ctrl.signal.aborted){loader.textContent="Could not load reconstruction";console.error(e);}}
+  }
+  function renderComparisonStats(){
+    for(const side of ["left","right"]){
+      const state=compareSides[side],other=compareSides[side==="left"?"right":"left"],el=$("bm-"+side+"-stats");
+      el.replaceChildren();
+      if(state.original){el.textContent="Original";continue;}
+      if(!state.meta)continue;
+      for(const [key,format] of [["bpp",v=>number(v,5)+" bpp"],["mse",v=>"MSE "+number(v,2)],["encode_seconds",v=>"Encode "+fmtTime(v)],["decode_seconds",v=>"Decode "+fmtTime(v)]]){
+        if(el.childNodes.length)el.append(" · ");
+        const span=document.createElement("span"),a=state.meta[key],b=other.meta?.[key];
+        span.textContent=format(a);
+        if(Number.isFinite(a)&&Number.isFinite(b)&&a!==b)span.className=a<b?"bm-metric-better":"bm-metric-worse";
+        el.append(span);
+      }
+    }
   }
   function closeImageCompare(){
     ++compareGeneration;
     const modal=$("bm-image-compare");if(!modal)return;
     modal.hidden=true;compareCamera?.reset();
-    for(const side of ["left","right"]){const s=compareSides[side];s.ctrl?.abort();if(s.url)URL.revokeObjectURL(s.url);s.url=null;const img=$("bm-"+side+"-frame").querySelector("img");img.hidden=true;img.removeAttribute("src");}
+    for(const side of ["left","right"]){const s=compareSides[side];s.ctrl?.abort();if(s.url)URL.revokeObjectURL(s.url);s.url=null;s.meta=null;s.original=false;const img=$("bm-"+side+"-frame").querySelector("img");img.hidden=true;img.removeAttribute("src");}
     compareSource=null;
   }
   function plot(key,def,el){

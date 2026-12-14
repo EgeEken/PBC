@@ -7,6 +7,7 @@ import math
 import os
 import time
 import tempfile
+import urllib.request
 import threading
 from functools import lru_cache
 from pathlib import Path
@@ -294,6 +295,10 @@ def _compress(cancelled, form, raw_bytes, queued_at):
 def demo_frames(sample):
     with Image.open(Path(_HERE) / "static" / "samples" / f"{sample}.jpg") as source:
         original = ImageOps.fit(ImageOps.exif_transpose(source).convert("RGB"), (384, 384), Image.Resampling.LANCZOS)
+    return render_demo_frames(original)
+
+
+def render_demo_frames(original):
     cfg = PBC3Config.quality(learned_filler_model_path=str(Path(_HERE) / "patch_policy.npz"), compute_final_mse=False)
     result = PBC3.compress(original, cfg)
     version, body = PBC3._open_body(result.data)
@@ -331,6 +336,61 @@ def build_demo_assets():
     for sample in (1, 2, 3, 4):
         for kind, data in zip(("animation", "final", "source"), demo_frames(sample)):
             (directory / f"{sample}-{kind}.webp").write_bytes(data)
+
+
+_RANDOM_DEMO_SLOT = threading.BoundedSemaphore(1)
+_RANDOM_TOPICS = ("nature", "city", "animals", "food", "architecture", "landscape", "technology", "sports", "flowers", "beach", "mountains", "street", "cats")
+
+
+@app.get("/api/random_demo/{seed}")
+async def random_demo(seed: int):
+    if not 0 <= seed <= 2**31 - 1:
+        raise HTTPException(400, "Invalid seed")
+    return await asyncio.to_thread(_random_demo, seed)
+
+
+def _random_demo(seed):
+    if not _RANDOM_DEMO_SLOT.acquire(blocking=False):
+        raise HTTPException(503, "Random preview busy")
+    try:
+        # Never contend with the dataset benchmark or wait in the interactive codec queue.
+        if BENCHMARK_LOCK.locked() or pbc3_benchmark.MEASURE_LOCK.locked():
+            raise HTTPException(503, "Codec busy")
+        urls = (
+            f"https://loremflickr.com/384/384/{_RANDOM_TOPICS[seed % len(_RANDOM_TOPICS)]}?lock={seed}",
+            f"https://picsum.photos/seed/{seed}/384/384",
+        )
+        original = None
+        for url in urls:
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+                with urllib.request.urlopen(req, timeout=3) as response:
+                    raw = response.read(2*1024*1024+1)
+                if len(raw) > 2*1024*1024:
+                    continue
+                with Image.open(io.BytesIO(raw)) as source:
+                    if source.width * source.height > 4_000_000:
+                        continue
+                    original = ImageOps.fit(ImageOps.exif_transpose(source).convert("RGB"), (384, 384), Image.Resampling.LANCZOS)
+                break
+            except Exception:
+                continue
+        if original is None:
+            raise HTTPException(502, "Photo providers unavailable")
+        if BENCHMARK_LOCK.locked() or not pbc3_benchmark.MEASURE_LOCK.acquire(blocking=False):
+            raise HTTPException(503, "Codec busy")
+        try:
+            assets = render_demo_frames(original)
+        finally:
+            pbc3_benchmark.MEASURE_LOCK.release()
+        boundary = uuid4().hex
+        chunks = []
+        for kind, asset in zip(("animation", "final", "source"), assets):
+            chunks.extend([f'--{boundary}\r\nContent-Disposition: form-data; name="{kind}"; filename="{kind}.webp"\r\nContent-Type: image/webp\r\n\r\n'.encode(), asset, b"\r\n"])
+        chunks.append(f"--{boundary}--\r\n".encode())
+        return Response(b"".join(chunks), media_type=f"multipart/form-data; boundary={boundary}", headers={"Cache-Control": "no-store"})
+    finally:
+        _RANDOM_DEMO_SLOT.release()
 
 
 @app.get("/api/demo/{sample}/{kind}")
@@ -642,7 +702,7 @@ def _benchmark_point(cancelled, raw, codec, variant):
 
 @app.post("/api/benchmark/reconstruct")
 async def benchmark_reconstruct(request: Request, image: UploadFile = File(...),
-                                codec: str = Form(...), variant: str = Form(...)):
+                                codec: str = Form(...), variant: str = Form("")):
     return await run_codec(request, _benchmark_reconstruct, await read_upload(image), codec, variant)
 
 

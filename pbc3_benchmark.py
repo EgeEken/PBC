@@ -155,7 +155,7 @@ def _encode_codec_bytes(img, fmt, q):
     elif fmt == "PNG":
         img.save(buf, format="PNG")
     elif fmt == "AVIF":
-        img.save(buf, format=fmt, quality=int(q), max_threads=1)
+        img.save(buf, format=fmt, quality=int(q), speed=6, max_threads=1)
     else:
         img.save(buf, format=fmt, quality=int(q))
     return buf.getvalue()
@@ -309,7 +309,7 @@ def _run(codecs, n_trials):
                             for name in ("PBC3.py","pbc3_ops.py","pbc3_heads.py","learned_filler.py","pbc3_features.py","pbc3_types.py","pbc3_entropy.py","pbc3_exact_search.py","pbc3_resize.py")},
                         model_sha256=hashlib.sha256((Path(PROJECT_DIR)/"patch_policy.npz").read_bytes()).hexdigest(),
                         input_sha256={p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in dataset_paths()},
-                        native_codec_settings={"AVIF": {"max_threads": 1}, "JPEG": "Pillow defaults except quality", "JPEG2000": "Pillow rates ladder", "WEBP": "Pillow defaults except quality", "JXL": "plugin defaults except quality", "PNG": "Pillow defaults"},
+                        native_codec_settings={"AVIF": {"speed": 6, "max_threads": 1}, "JPEG": "Pillow defaults except quality", "JPEG2000": "Pillow rates ladder", "WEBP": "Pillow defaults except quality", "JXL": "plugin defaults except quality", "PNG": "Pillow defaults"},
                         presets={p: vars(getattr(PBC3Config,p)(compute_final_mse=False)) for p in PBC3_PRESETS})
         done = 0
         con = _connect()

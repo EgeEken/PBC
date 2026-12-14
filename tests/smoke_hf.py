@@ -61,6 +61,11 @@ def main():
     point_meta = json.loads(compared["metadata"])
     assert point_meta["bpp"] == point["bpp"]
     assert abs(point_meta["mse"] - point["mse"]) < 1e-8
+    # Also exercise a real form submission: a blank variant must be optional.
+    from fastapi.routing import APIRoute
+    route = next(r for r in server.app.routes if isinstance(r, APIRoute) and r.path == "/api/benchmark/reconstruct")
+    variant = next(p for p in route.dependant.body_params if p.name == "variant")
+    assert not variant.required
     original = multipart(server._benchmark_reconstruct(event, source, "Original", ""))
     assert np.array_equal(np.asarray(Image.open(io.BytesIO(original["preview"])).convert("RGB")), arr)
 
@@ -75,7 +80,15 @@ def main():
             assert sum(durations) == 5000, (sample, durations)
             assert durations[-1] >= 1000, (sample, durations)
             assert np.array_equal(np.asarray(im.convert("RGB")), np.asarray(Image.open(io.BytesIO(final)).convert("RGB")))
-    print("HF smoke: four v16 presets, independent decode, JPEG match, all benchmark codecs and four real demo animations passed")
+    # Exercise online-demo assembly without contacting a third-party provider at build time.
+    from unittest.mock import patch
+    with patch.object(server.urllib.request, "urlopen", side_effect=lambda *a, **k: io.BytesIO(source)):
+        assets = multipart(server._random_demo(42))
+    assert set(assets) == {"animation", "final", "source"}
+    with Image.open(io.BytesIO(assets["animation"])) as im:
+        im.seek(im.n_frames - 1)
+        assert np.array_equal(np.asarray(im.convert("RGB")), np.asarray(Image.open(io.BytesIO(assets["final"])).convert("RGB")))
+    print("HF smoke: codec, benchmark points, original route, bundled and mocked random demo passed")
 
 
 if __name__ == "__main__":

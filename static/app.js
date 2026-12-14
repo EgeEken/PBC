@@ -1,12 +1,13 @@
 "use strict";
 
-/* Replay real, cached High Quality bitstreams. The server produces one frame per patch. */
+/* Replay real Quality bitstreams, using bundled images first and random online photos afterward. */
 const SLOTS = [
   {y:0,op:1,scale:1,z:3}, {y:185,op:.5,scale:.92,z:2}, {y:380,op:0,scale:.85,z:1},
   {y:-380,op:0,scale:.85,z:1}, {y:-185,op:.5,scale:.92,z:2}
 ];
 const pairs = [], demoCache = new Map();
-let offset = 0, cursor = 0, firstCycle = true, landingActive = true, demoTimer, demoGeneration = 0;
+let randomPending=false;
+let offset = 0, firstCycle = true, landingActive = true, demoTimer, demoGeneration = 0;
 const cycleFill = document.getElementById("cycle-fill");
 const rosterNote = document.getElementById("roster-note");
 const liveLanding = () => landingActive && !document.hidden && !window.matchMedia("(max-width:860px)").matches;
@@ -29,11 +30,32 @@ function setDemoImage(p, blob) {
   if (p.url) p.rec.src = p.url;
   else p.rec.removeAttribute("src");
 }
-function assignSample(p) {
-  p.sample = cursor++ % 4 + 1;
+function assignSample(p, sequence) {
+  if(p.sequence===sequence)return;
+  p.sequence=sequence;
+  p.sample=sequence%4+1;
+  if(p.sourceUrl)URL.revokeObjectURL(p.sourceUrl);
+  p.sourceUrl=null;p.randomAssets=null;p.randomRequest=null;p.randomLocked=false;
   p.src.onerror=()=>{p.src.onerror=null;p.src.src="/samples/"+p.sample+".jpg";};
-  p.src.src = "/demo/"+p.sample+"-source.webp";
+  p.src.src="/demo/"+p.sample+"-source.webp";
   setDemoImage(p,null);
+}
+function prepareRandom(p){
+  if(p.sequence<4 || p.randomRequest || randomPending)return p.randomRequest;
+  randomPending=true;
+  const sequence=p.sequence;
+  const seed=Math.floor(Math.random()*2147483647);
+  p.randomRequest=fetch("/api/random_demo/"+seed,{signal:AbortSignal.timeout(9000)}).then(async response=>{
+    if(!response.ok)return;
+    const parts=await response.formData();
+    const assets={animation:parts.get("animation"),final:parts.get("final"),source:parts.get("source")};
+    if(p.sequence!==sequence || p.randomLocked || !assets.animation || !assets.final || !assets.source)return;
+    const url=URL.createObjectURL(assets.source),image=new Image();image.src=url;
+    try{await image.decode();}catch(e){URL.revokeObjectURL(url);return;}
+    if(p.sequence!==sequence || p.randomLocked){URL.revokeObjectURL(url);return;}
+    p.randomAssets=assets;p.sourceUrl=url;p.src.src=url;
+  }).catch(()=>{}).finally(()=>{randomPending=false;});
+  return p.randomRequest;
 }
 function layoutAll() {
   pairs.forEach(p => {
@@ -56,8 +78,17 @@ async function playRoster() {
   if (!liveLanding()) return;
   const gen = demoGeneration, p = activePair();
   try {
-    const animation = await demoAsset(p.sample,"animation");
-    const still = await demoAsset(p.sample,"final");
+    // Prefetch up to two cycles ahead, with at most one online request in flight.
+    const next = pairs.find(x=>role(x)===1);
+    const upcoming=[next,pairs.find(x=>role(x)===2)].find(x=>x.sequence>=4&&!x.randomRequest);
+    if(upcoming)prepareRandom(upcoming);
+    if(p.randomRequest)await Promise.race([p.randomRequest,new Promise(r=>setTimeout(r,350))]);
+    if(gen!==demoGeneration || !liveLanding())return;
+    const assets=p.randomAssets;
+    // Freeze the source/result pairing for this entire playback.
+    if(!assets && p.sequence>=4){p.randomLocked=true;}
+    const animation = assets?.animation || await demoAsset(p.sample,"animation");
+    const still = assets?.final || await demoAsset(p.sample,"final");
     if (gen!==demoGeneration || !liveLanding()) return;
     setDemoImage(p,animation);
     await p.rec.decode().catch(()=>{});
@@ -75,12 +106,11 @@ async function playRoster() {
       firstCycle=false;
       const recycled=pairs.find(x=>role(x)===2);
       recycled.el.classList.add("no-anim");
-      assignSample(recycled);
+      assignSample(recycled,offset+2);
       layoutAll();
       requestAnimationFrame(()=>recycled.el.classList.remove("no-anim"));
       playRoster();
     },5000);
-    const next = pairs.find(x=>role(x)===1);
     demoAsset(next.sample,"animation").catch(()=>{});
   } catch(e) {
     if(gen!==demoGeneration || !liveLanding())return;
@@ -96,7 +126,7 @@ function initRoster() {
     el.innerHTML='<div class="cell"><img alt=""><span class="tag">source</span></div><div class="cell canvas-cell"><img alt=""><span class="tag">canvas</span></div>';
     const [src,rec]=el.querySelectorAll("img");
     const p={el,src,rec,tag:el.querySelector(".canvas-cell .tag")};
-    pairs.push(p);assignSample(p);roster.append(el);
+    pairs.push(p);assignSample(p,i);roster.append(el);
   }
   layoutAll();
   requestAnimationFrame(()=>pairs.forEach(p=>p.el.classList.remove("no-anim")));
@@ -902,9 +932,10 @@ const nextBtn = document.getElementById("viewer-next");
 const capEl = document.getElementById("viewer-caption");
 let viewIndex = -1;
 let sideBySide = false, fullComparison = false, comparisonSort=null;
+let rdHidden=new Set(),rdLogX=false,rdLogY=false;
 const fullComparisonBtn=document.getElementById("full-comparison");
 const dashboard=document.getElementById("comparison-dashboard");
-fullComparisonBtn.onclick=()=>{fullComparison=!fullComparison;if(fullComparison)comparisonSort=null;renderViewer();};
+fullComparisonBtn.onclick=()=>{fullComparison=!fullComparison;if(fullComparison){comparisonSort=null;activeCompare=null;rdHidden.clear();rdLogX=rdLogY=false;}renderViewer();};
 let activeCompare = null;            // side-by-side selected comparison key
 let viewerDownTarget = null;         // where the last pointerdown started (backdrop-close guard)
 
@@ -1027,15 +1058,36 @@ function renderComparisonDashboard(d) {
     layout.append(el);
     if(key==="mse"){
       const rd=document.createElement("section");rd.className="comparison-panel comparison-rd";rd.innerHTML='<h3>Rate–distortion</h3><small>Lower left is better</small><div class="comparison-rd-plot"></div>';layout.append(rd);
-      const chart=rd.querySelector(".comparison-rd-plot"),points=rows.filter(r=>Number.isFinite(r.bpp)&&Number.isFinite(r.mse));
-      const ns="http://www.w3.org/2000/svg";
-      const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 320 205");svg.setAttribute("role","img");svg.setAttribute("aria-label","MSE against bitrate");chart.append(svg);
-      const node=(name,attrs,content)=>{const n=document.createElementNS(ns,name);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(content!==undefined)n.textContent=content;svg.append(n);return n;};
-      const xmax=Math.max(.000001,...points.map(r=>r.bpp))*1.07,ymax=Math.max(1,...points.map(r=>r.mse))*1.08;
-      for(let i=0;i<=4;i++){const x=43+i*65,y=165-i*35;node("line",{x1:x,x2:x,y1:25,y2:165,stroke:"#303035"});node("line",{x1:43,x2:303,y1:y,y2:y,stroke:"#303035"});node("text",{x,y:180,"text-anchor":"middle",fill:"#999","font-size":9},(i*xmax/4).toPrecision(2));node("text",{x:37,y:y+3,"text-anchor":"end",fill:"#999","font-size":9},(i*ymax/4).toFixed(0));}
-      node("text",{x:173,y:199,"text-anchor":"middle",fill:"#bbb","font-size":11},"bpp");node("text",{x:11,y:95,transform:"rotate(-90 11 95)","text-anchor":"middle",fill:"#bbb","font-size":11},"MSE");
-      for(const r of points){const x=43+260*r.bpp/xmax,y=165-140*r.mse/ymax;const n=node("circle",{cx:x,cy:y,r:5,fill:r.color,stroke:"#111","stroke-width":1});const t=document.createElementNS(ns,"title");t.textContent=r.name+" · "+r.bpp.toFixed(5)+" bpp · "+r.mse.toFixed(2)+" MSE";n.append(t);}
-      const legend=document.createElement("div");legend.className="comparison-rd-legend";for(const r of points){const label=document.createElement("span");label.style.color=r.color;label.textContent="● "+r.name;legend.append(label);}rd.append(legend);
+      const chart=rd.querySelector(".comparison-rd-plot");
+      const all=rows.filter(r=>Number.isFinite(r.bpp)&&Number.isFinite(r.mse));
+      const controls=document.createElement("div");controls.className="comparison-rd-controls";rd.insertBefore(controls,chart);
+      const legend=document.createElement("div");legend.className="comparison-rd-legend";rd.append(legend);
+      function draw(){
+        controls.replaceChildren();legend.replaceChildren();chart.replaceChildren();
+        for(const [label,active,action] of [["Log X",rdLogX,()=>{rdLogX=!rdLogX;}],["Log Y",rdLogY,()=>{rdLogY=!rdLogY;}]]){
+          const btn=document.createElement("button");btn.className="rd-axis-btn"+(active?" active":"");btn.textContent=label;btn.setAttribute("aria-pressed",String(active));btn.onclick=()=>{action();draw();};controls.append(btn);
+        }
+        for(const r of all){
+          const btn=document.createElement("button");btn.className="rd-legend-btn"+(rdHidden.has(r.name)?" inactive":"");btn.style.color=r.color;btn.textContent="● "+r.name;btn.setAttribute("aria-pressed",String(!rdHidden.has(r.name)));btn.onclick=()=>{rdHidden.has(r.name)?rdHidden.delete(r.name):rdHidden.add(r.name);draw();};legend.append(btn);
+        }
+        const points=all.filter(r=>!rdHidden.has(r.name)&&(!rdLogX||r.bpp>0)&&(!rdLogY||r.mse>0));
+        if(!points.length){chart.textContent="No visible points";return;}
+        const ns="http://www.w3.org/2000/svg";
+        const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 320 205");svg.setAttribute("role","img");svg.setAttribute("aria-label","MSE against bitrate");chart.append(svg);
+        const node=(name,attrs,content)=>{const n=document.createElementNS(ns,name);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(content!==undefined)n.textContent=content;svg.append(n);return n;};
+        function axis(key,log){
+          const f=log?Math.log10:v=>v, inv=log?v=>10**v:v=>v, vals=points.map(r=>f(r[key]));
+          let lo=Math.min(...vals),hi=Math.max(...vals);const pad=(hi-lo)*.08||Math.max(Math.abs(hi)*.08,.05);
+          lo=log?lo-pad:Math.max(0,lo-pad);hi+=pad;
+          return {position:v=>(f(v)-lo)/(hi-lo),tick:i=>inv(lo+(hi-lo)*i/4)};
+        }
+        const x=axis("bpp",rdLogX),y=axis("mse",rdLogY);
+        for(let i=0;i<=4;i++){const px=47+i*64,py=165-i*35;node("line",{x1:px,x2:px,y1:25,y2:165,stroke:"#303035"});node("line",{x1:47,x2:303,y1:py,y2:py,stroke:"#303035"});node("text",{x:px,y:180,"text-anchor":"middle",fill:"#999","font-size":9},x.tick(i).toPrecision(2));node("text",{x:41,y:py+3,"text-anchor":"end",fill:"#999","font-size":9},y.tick(i).toPrecision(2));}
+        node("text",{x:175,y:199,"text-anchor":"middle",fill:"#bbb","font-size":11},rdLogX?"bpp (log)":"bpp");node("text",{x:10,y:95,transform:"rotate(-90 10 95)","text-anchor":"middle",fill:"#bbb","font-size":11},rdLogY?"MSE (log)":"MSE");
+        for(const r of points){const n=node("circle",{cx:47+256*x.position(r.bpp),cy:165-140*y.position(r.mse),r:5,fill:r.color,stroke:"#111","stroke-width":1});const t=document.createElementNS(ns,"title");t.textContent=r.name+" · "+r.bpp.toFixed(5)+" bpp · "+r.mse.toFixed(2)+" MSE";n.append(t);}
+        if(all.some(r=>!rdHidden.has(r.name)&&(rdLogY&&r.mse<=0||rdLogX&&r.bpp<=0))){const note=document.createElement("small");note.textContent="Zero values omitted on log axes";chart.append(note);}
+      }
+      draw();
     }
   }
 }
@@ -1064,7 +1116,7 @@ function renderViewer() {
   if(count<2)fullComparison=false;
   fullComparisonBtn.classList.toggle("holding",fullComparison);
   viewerStage.hidden=fullComparison;capEl.hidden=fullComparison;dashboard.hidden=!fullComparison;
-  if(fullComparison){renderComparisonDashboard(d);return;}
+  if(fullComparison){activeCompare=null;for(const btn of [holdBtn,holdJpeg,holdJp2,holdWebp,holdJxl,holdAvif])btn.classList.remove("holding");renderComparisonDashboard(d);return;}
   viewerStage.classList.remove("dual", "row", "col");
   const frame=(src,dual,layout)=>{
     const f=document.createElement("div");f.className="viewer-img-frame fixed-viewer-frame";
