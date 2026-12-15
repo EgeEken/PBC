@@ -204,8 +204,16 @@ Outliers (JXL encoding under q3, avif over q90, and JPEG2000 decoding over q70 a
 <img width="7170" height="1601" alt="comparison_5panel" src="https://github.com/user-attachments/assets/21daab09-5e6b-4ee1-94ec-dfbc772dd076" />
 
 ### HF Space Allocated Free CPU Speed Benchmark Results
-<img height="300" alt="image" src="https://github.com/user-attachments/assets/54a32b58-0f65-459c-b38c-e9b3f591a27a" />
 
+All samples:
+
+<img width="1008" height="290" alt="image" src="https://github.com/user-attachments/assets/ad7a3258-ff17-4655-b530-93f0620f1229" />
+
+Only samples over 12 MP:
+
+<img width="997" height="296" alt="image" src="https://github.com/user-attachments/assets/dc8decb9-6c55-43d5-bfe5-da6219afe276" />
+
+PBC in this benchmark is currently the fastest encoding and fastest decoding non-jpeg codec.
 
 
 ### 
