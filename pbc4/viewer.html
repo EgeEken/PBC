@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PBC4 pass 1 — native pixel comparison</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#15171a;color:#ededed;font:14px system-ui}header{padding:14px 18px;display:grid;gap:12px;border-bottom:1px solid #444}h1{font-size:19px;margin:0}p{margin:0;color:#aab1b9}label{display:flex;align-items:center;gap:7px}select,button,input{font:inherit;color:inherit;background:#282c30;border:1px solid #4a5158;border-radius:5px;padding:6px;max-width:100%}button{cursor:pointer}.controls{display:flex;gap:15px;flex-wrap:wrap;align-items:center}.selectors{display:grid;grid-template-columns:1fr 1fr;gap:10px}.selectors label{min-width:0}.selectors select{flex:1;min-width:0}#pane{height:calc(100vh - 185px);min-height:320px;overflow:hidden;position:relative;background:repeating-conic-gradient(#292929 0% 25%,#202020 0% 50%) 0 0/20px 20px;touch-action:none;cursor:grab}#pane:active{cursor:grabbing}#inner{position:absolute;transform-origin:0 0;pointer-events:none}#inner img{display:block;position:absolute;top:0;left:0;max-width:none;image-rendering:auto}#split{position:absolute;top:0;bottom:0;width:2px;background:#fff;pointer-events:none}#status{font-variant-numeric:tabular-nums}@media(max-width:700px){.selectors{grid-template-columns:1fr}#pane{height:60vh}}
+</style>
+<header><h1>PBC4 pass 1 · native pixel comparison</h1><p>Lossless PNGs, not thumbnails. Compare nearest measured rate (not necessarily exact). Scroll to zoom, drag to pan, use 1:1 for native pixels.</p>
+<div class="controls"><label>Image / operating point <select id="scene"></select></label><button id="fit">Fit</button><button id="one">1:1</button><label>Wipe <input id="wipe" type="range" min="0" max="100" value="50"></label><span id="status"></span></div>
+<div class="selectors"><label>Left <select id="left"></select></label><label>Right <select id="right"></select></label></div></header>
+<div id="pane"><div id="inner"><img id="a"><img id="b"></div><div id="split"></div></div>
+<script>
+const data=/*DATA*/[];
+const $=id=>document.getElementById(id), scene=$("scene"),left=$("left"),right=$("right"),pane=$("pane"),inner=$("inner"),a=$("a"),b=$("b"),wipe=$("wipe"),split=$("split");
+let s=1,x=0,y=0,drag=null,record;
+const option=(text,value)=>new Option(text,value);
+data.forEach((v,i)=>scene.add(option(v.name,i)));
+function show(){if(!record)return;const boundary=pane.clientWidth*(+wipe.value/100);
+ inner.style.transform="translate("+x+"px,"+y+"px) scale("+s+")";
+ const cut=Math.max(0,Math.min(record.width,(boundary-x)/s));
+ b.style.clipPath="inset(0 0 0 "+cut+"px)";split.style.left=boundary+"px";
+ $("status").textContent=record.width+"×"+record.height+" · "+Math.round(s*100)+"%";}
+function images(){a.src=record.versions[+left.value].file;b.src=record.versions[+right.value].file;show();}
+function fit(){s=Math.min(pane.clientWidth/record.width,pane.clientHeight/record.height);x=(pane.clientWidth-record.width*s)/2;y=(pane.clientHeight-record.height*s)/2;show();}
+function update(){record=data[+scene.value];if(!record)return;left.replaceChildren();right.replaceChildren();record.versions.forEach((v,i)=>{left.add(option(v.label,i));right.add(option(v.label,i));});left.value=0;right.value=String(Math.min(1,record.versions.length-1));a.width=b.width=record.width;a.height=b.height=record.height;inner.style.width=record.width+"px";inner.style.height=record.height+"px";images();fit();}
+scene.onchange=update;left.onchange=right.onchange=images;wipe.oninput=show;$("fit").onclick=fit;$("one").onclick=()=>{s=1;x=(pane.clientWidth-record.width)/2;y=(pane.clientHeight-record.height)/2;show();};
+pane.addEventListener("wheel",e=>{e.preventDefault();const p=pane.getBoundingClientRect(),mx=e.clientX-p.left,my=e.clientY-p.top;let next=Math.max(.02,Math.min(16,s*Math.exp(-e.deltaY*.001)));x=mx-(mx-x)*next/s;y=my-(my-y)*next/s;s=next;show();},{passive:false});
+pane.onpointerdown=e=>{drag=[e.clientX-x,e.clientY-y];pane.setPointerCapture(e.pointerId);};pane.onpointermove=e=>{if(drag){x=e.clientX-drag[0];y=e.clientY-drag[1];show();}};pane.onpointerup=pane.onpointercancel=()=>{drag=null};window.onresize=show;update();
+</script></html>
