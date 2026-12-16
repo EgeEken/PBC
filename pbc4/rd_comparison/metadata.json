@@ -1,0 +1,41 @@
+{
+  "python": "3.12.16",
+  "numpy": "2.3.5",
+  "numba": "0.65.1",
+  "pillow": "12.3.0",
+  "skimage": "0.26.0",
+  "avif": "1.4.2",
+  "jpeg": "6.2",
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "model_sha256": "ffaf24aa5447b3602c53a5c4c8df14a68ee16e6bded39331d973f38d0f1ea62f",
+  "pbc3_revision": "pbc31.3-pixel-exact-v16",
+  "images": [
+    {
+      "name": "googlewiki.png",
+      "file_sha256": "cb2cc48d6a03b603d217b59fc4a3d3e53c6bebdff09e0a8172640bf85ccde94e",
+      "rgb_sha256": "e9a58b00eac2a2f5055a3a72f718200a62e387ae63d223367c23c7919bdf297a",
+      "width": 814,
+      "height": 812
+    },
+    {
+      "name": "flower.jpg",
+      "file_sha256": "a8a33c44cfaf9b251d896181d55e30a8bd1e53fa41574c8f75b74950d73f2f72",
+      "rgb_sha256": "d1d38661d2d81d1159747e45f31c3c7ccb0e5ff2b52b63e55d2b41f72b56aec3",
+      "width": 3576,
+      "height": 2384
+    },
+    {
+      "name": "coast.jpg",
+      "file_sha256": "7cb3bd541613e2f048a49add80d6e83109686b6744f490d894938ac887765ea2",
+      "rgb_sha256": "29af11f09492532ea4d62bde434cacf99f7fe79d5952f8c5bbefd4a8a53d6887",
+      "width": 4240,
+      "height": 2832
+    }
+  ],
+  "workers": 3,
+  "additional_avif_encoder": {
+    "pillow": "11.3.0",
+    "libavif": "1.3.0",
+    "decode": "Pillow 12.3.0 / libavif 1.4.2"
+  }
+}
