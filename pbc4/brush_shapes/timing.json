@@ -1,0 +1,272 @@
+[
+  {
+    "image": "googlewiki.png",
+    "preset": "compression",
+    "role": "current",
+    "series": "macro-fovea_full-budget",
+    "setting": "macro-fovea_full-budget",
+    "psnr": 17.1311652215979,
+    "bytes": 23078,
+    "median_ms": 21.70786999977281,
+    "trials_ms": [
+      21.70786999977281,
+      21.92563699918537,
+      20.33055899937608
+    ]
+  },
+  {
+    "image": "googlewiki.png",
+    "preset": "compression",
+    "role": "router",
+    "series": "shape-router",
+    "setting": "shape-router",
+    "psnr": 17.136205478144603,
+    "bytes": 22636,
+    "median_ms": 20.003545999315975,
+    "trials_ms": [
+      20.163035999757994,
+      20.003545999315975,
+      18.887668999923335
+    ]
+  },
+  {
+    "image": "googlewiki.png",
+    "preset": "compression",
+    "role": "avif",
+    "series": "AVIF",
+    "setting": "q0 (libavif 1.3.0)",
+    "psnr": 16.680965559573725,
+    "bytes": 5159,
+    "median_ms": 3.9968620003492106,
+    "trials_ms": [
+      11.329460000524705,
+      3.9968620003492106,
+      3.724080999745638
+    ]
+  },
+  {
+    "image": "googlewiki.png",
+    "preset": "high_quality",
+    "role": "current",
+    "series": "macro-fovea_full-budget",
+    "setting": "macro-fovea_full-budget",
+    "psnr": 23.424283429279143,
+    "bytes": 137423,
+    "median_ms": 57.29727800007822,
+    "trials_ms": [
+      57.29727800007822,
+      57.16744199980894,
+      59.58318499961024
+    ]
+  },
+  {
+    "image": "googlewiki.png",
+    "preset": "high_quality",
+    "role": "router",
+    "series": "shape-router",
+    "setting": "shape-router",
+    "psnr": 23.047526519408194,
+    "bytes": 137189,
+    "median_ms": 60.889379999935045,
+    "trials_ms": [
+      61.53547199937748,
+      60.889379999935045,
+      59.183944999858795
+    ]
+  },
+  {
+    "image": "googlewiki.png",
+    "preset": "high_quality",
+    "role": "avif",
+    "series": "AVIF",
+    "setting": "q25 (4:4:4)",
+    "psnr": 23.498390994606815,
+    "bytes": 40635,
+    "median_ms": 12.179008000202884,
+    "trials_ms": [
+      12.444907000826788,
+      11.601017999964824,
+      12.179008000202884
+    ]
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "compression",
+    "role": "current",
+    "series": "macro-fovea_full-budget",
+    "setting": "macro-fovea_full-budget",
+    "psnr": 27.38393458590086,
+    "bytes": 6946,
+    "median_ms": 71.57421100055217,
+    "trials_ms": [
+      135.32082799974887,
+      71.57421100055217,
+      64.63743800031807
+    ]
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "compression",
+    "role": "router",
+    "series": "shape-router",
+    "setting": "shape-router",
+    "psnr": 27.545498045500516,
+    "bytes": 6949,
+    "median_ms": 67.74273799965158,
+    "trials_ms": [
+      67.74273799965158,
+      67.31826000032015,
+      67.94990899925324
+    ]
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "compression",
+    "role": "avif",
+    "series": "AVIF",
+    "setting": "q0 (libavif 1.3.0)",
+    "psnr": 28.90846672660366,
+    "bytes": 10625,
+    "median_ms": 39.40139200039994,
+    "trials_ms": [
+      31.723293000140984,
+      39.40139200039994,
+      51.78391499975987
+    ]
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "high_quality",
+    "role": "current",
+    "series": "macro-fovea_full-budget",
+    "setting": "macro-fovea_full-budget",
+    "psnr": 33.08554620706752,
+    "bytes": 29589,
+    "median_ms": 67.13597399993887,
+    "trials_ms": [
+      68.57453999964491,
+      65.60961600007431,
+      67.13597399993887
+    ]
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "high_quality",
+    "role": "router",
+    "series": "shape-router",
+    "setting": "shape-router",
+    "psnr": 32.96062320675559,
+    "bytes": 29596,
+    "median_ms": 87.02415199968527,
+    "trials_ms": [
+      84.85815299991373,
+      87.02415199968527,
+      88.37804900031188
+    ]
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "high_quality",
+    "role": "avif",
+    "series": "AVIF",
+    "setting": "q10 (libavif 1.3.0)",
+    "psnr": 33.39788186223473,
+    "bytes": 17888,
+    "median_ms": 47.47811400011415,
+    "trials_ms": [
+      47.47811400011415,
+      33.00851000039984,
+      70.30574400050682
+    ]
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "compression",
+    "role": "current",
+    "series": "macro-fovea_full-budget",
+    "setting": "macro-fovea_full-budget",
+    "psnr": 28.913965725133842,
+    "bytes": 3701,
+    "median_ms": 64.30355200063786,
+    "trials_ms": [
+      65.50532200071757,
+      64.30355200063786,
+      60.254449999774806
+    ]
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "compression",
+    "role": "router",
+    "series": "shape-router",
+    "setting": "shape-router",
+    "psnr": 28.79885231578001,
+    "bytes": 3702,
+    "median_ms": 66.08289999985573,
+    "trials_ms": [
+      66.9266200002312,
+      66.08289999985573,
+      64.97383100031584
+    ]
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "compression",
+    "role": "avif",
+    "series": "AVIF",
+    "setting": "q0 (libavif 1.3.0)",
+    "psnr": 29.008184330570167,
+    "bytes": 6920,
+    "median_ms": 77.18218200079718,
+    "trials_ms": [
+      93.76791100021364,
+      77.18218200079718,
+      64.75738599965553
+    ]
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "high_quality",
+    "role": "current",
+    "series": "macro-fovea_full-budget",
+    "setting": "macro-fovea_full-budget",
+    "psnr": 34.00535958741168,
+    "bytes": 26112,
+    "median_ms": 87.27791399996931,
+    "trials_ms": [
+      87.27791399996931,
+      92.04476800005068,
+      84.11009599967656
+    ]
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "high_quality",
+    "role": "router",
+    "series": "shape-router",
+    "setting": "shape-router",
+    "psnr": 33.895931406249176,
+    "bytes": 26133,
+    "median_ms": 117.77690700000676,
+    "trials_ms": [
+      114.76390499956324,
+      117.77690700000676,
+      174.2094259998339
+    ]
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "high_quality",
+    "role": "avif",
+    "series": "AVIF",
+    "setting": "q10 (libavif 1.3.0)",
+    "psnr": 34.457465329306785,
+    "bytes": 13345,
+    "median_ms": 83.18357299958734,
+    "trials_ms": [
+      118.87493099948188,
+      73.21762699939427,
+      83.18357299958734
+    ]
+  }
+]

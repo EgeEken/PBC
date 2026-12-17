@@ -1,0 +1,115 @@
+{
+  "current": "macro-fovea_full-budget",
+  "ranking": [
+    {
+      "series": "macro-fovea_full-budget",
+      "name": "Foveated + learned base budget",
+      "n": 16,
+      "delta": 0.0,
+      "ssim_delta": 0.0,
+      "wins": 0,
+      "vs31": 0.12176546840803515,
+      "wins31": 7,
+      "mean_budget_pct": 100.0
+    },
+    {
+      "series": "shape-router",
+      "name": "Shape router",
+      "n": 16,
+      "delta": -0.05822060973776488,
+      "ssim_delta": -0.0014408187219633745,
+      "wins": 6,
+      "vs31": 0.06354485867027027,
+      "wins31": 7,
+      "mean_budget_pct": 99.48019535416245
+    },
+    {
+      "series": "macro-fovea_full-0.45",
+      "name": "Foveated, fixed 45% base",
+      "n": 16,
+      "delta": -0.10641489336674193,
+      "ssim_delta": -0.002360436176253561,
+      "wins": 7,
+      "vs31": 0.015350575041293224,
+      "wins31": 8,
+      "mean_budget_pct": 99.70216081091841
+    },
+    {
+      "series": "macro-palette_full-0.45-learned",
+      "name": "Learned brush priority",
+      "n": 16,
+      "delta": -0.1286459167178744,
+      "ssim_delta": -0.0022211103586877792,
+      "wins": 6,
+      "vs31": -0.006880448309839249,
+      "wins31": 6,
+      "mean_budget_pct": 99.79655918138376
+    },
+    {
+      "series": "macro-guided-0.45",
+      "name": "Canvas-guided brush",
+      "n": 16,
+      "delta": -0.17972370222167733,
+      "ssim_delta": -0.005418661848876738,
+      "wins": 6,
+      "vs31": -0.05795823381364218,
+      "wins31": 6,
+      "mean_budget_pct": 99.95166123769354
+    },
+    {
+      "series": "shape-curved",
+      "name": "Curved ribbon",
+      "n": 16,
+      "delta": -0.20790635596661589,
+      "ssim_delta": -0.008601157704675219,
+      "wins": 3,
+      "vs31": -0.08614088755858074,
+      "wins31": 3,
+      "mean_budget_pct": 98.79286201258738
+    },
+    {
+      "series": "shape-straight",
+      "name": "Straight tapered ribbon",
+      "n": 16,
+      "delta": -0.22184320387811396,
+      "ssim_delta": -0.009967533060406458,
+      "wins": 5,
+      "vs31": -0.10007773547007881,
+      "wins31": 3,
+      "mean_budget_pct": 98.08877980929978
+    },
+    {
+      "series": "macro-palette_full-0.45",
+      "name": "Rectangular palette brush",
+      "n": 16,
+      "delta": -0.3353747287961537,
+      "ssim_delta": -0.00916923107623855,
+      "wins": 3,
+      "vs31": -0.21360926038811856,
+      "wins31": 2,
+      "mean_budget_pct": 99.85114680223154
+    },
+    {
+      "series": "shape-stencil",
+      "name": "Soft irregular stencil",
+      "n": 16,
+      "delta": -0.38116469663307506,
+      "ssim_delta": -0.013585867347211601,
+      "wins": 1,
+      "vs31": -0.2593992282250399,
+      "wins31": 3,
+      "mean_budget_pct": 99.75978765488074
+    },
+    {
+      "series": "macro-base-1.00",
+      "name": "Initialization only",
+      "n": 16,
+      "delta": -0.930367459459533,
+      "ssim_delta": -0.01449996222651441,
+      "wins": 4,
+      "vs31": -0.8086019910514979,
+      "wins31": 3,
+      "mean_budget_pct": 97.13668849879878
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PBC — Full-resolution comparison</title>
+<style>
+*{box-sizing:border-box} :root{color-scheme:dark;--bg:#11141a;--panel:#1a1f28;--line:#343c49;--muted:#aab5c5;--accent:#9dc9ff}
+body{margin:0;background:var(--bg);color:#eaf0f9;font:14px/1.35 system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;padding:15px 20px 10px;gap:12px} h1{font-size:19px;margin:0;font-weight:650;letter-spacing:-.3px}.dim,.muted{color:var(--muted);font-size:12px}
+.controls{display:flex;flex-wrap:wrap;gap:10px;padding:8px 20px 12px;align-items:end;border-bottom:1px solid var(--line)}
+label{display:grid;gap:4px;font-size:12px;color:var(--muted);min-width:120px} label.grow{flex:1;min-width:180px}
+select,button,input{font:inherit}select,button{padding:9px 11px;background:var(--panel);color:#f1f5fb;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+select{max-width:100%;width:100%}button:hover,select:hover{border-color:var(--accent)}button[aria-pressed=true]{background:#28405b;border-color:#6292ca;color:#eaf3ff}
+.command{display:flex;align-items:center;gap:6px;flex-wrap:wrap}output{min-width:62px;text-align:right;font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line)}
+.stat{background:#161b23;padding:10px 20px;min-width:0}.stat strong{font-weight:620;font-size:14px;display:block;margin-bottom:3px}
+.nums{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}.nums b{color:#e9f1fb;font-weight:600}
+.stage{position:relative;flex:1;min-height:420px;height:calc(100vh - 245px);background:#0b0d12;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+.loading{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;color:#b9c9de;background:#13182180}.loading[hidden]{display:none}
+footer{display:flex;gap:16px;justify-content:space-between;padding:10px 20px;color:var(--muted);font-size:12px;flex-wrap:wrap}
+#splitcontrol{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}
+input[type=range]{accent-color:#83b9fc;width:110px}
+@media(max-width:700px){header,.controls,footer{padding-left:12px;padding-right:12px}.stat{padding:8px 12px}.stage{height:65vh;min-height:320px}.nums{gap:7px}.controls label{min-width:120px}.controls label.grow{min-width:150px}}
+</style>
+</head>
+<body>
+<header><h1>PBC / Image comparison</h1><span id="dimensions" class="dim"></span></header>
+<section class="controls">
+<label class="grow">Image<select id="case"></select></label>
+<label class="grow">Left / A<select id="left"></select></label>
+<label class="grow">Right / B<select id="right"></select></label>
+<div class="command" aria-label="View mode">
+<button id="split" aria-pressed="true">Split</button><button id="side" aria-pressed="false">Side by side</button><button id="flash" aria-pressed="false">A/B</button>
+</div>
+<div class="command" aria-label="Zoom controls"><button id="fit">Fit</button><button id="actual">100%</button><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><output id="zoom">100%</output></div>
+<div id="splitcontrol">Divider<input id="divider" aria-label="Split divider position" type="range" min="0" max="100" value="50"></div>
+</section>
+<section class="stats"><div class="stat" id="statA"></div><div class="stat" id="statB"></div></section>
+<div class="stage" id="stage"><canvas id="canvas" aria-label="Full-resolution synchronized image comparison"></canvas><div class="loading" id="loading">Loading full-resolution images…</div></div>
+<footer><span>Drag to pan · Scroll to zoom at pointer · 100% = one image pixel per CSS pixel · Space switches A/B</span><span id="position">—</span></footer>
+<script>
+const DATA = __DATA__;
+const $=id=>document.getElementById(id);
+const canvas=$('canvas'), ctx=canvas.getContext('2d',{alpha:false});
+let current=0,mode='split',flashB=false,split=.5,z=1,cx=0,cy=0,imA=null,imB=null,request=0,fitActive=true,drag=null;
+const selector=$('case'),left=$('left'),right=$('right');
+for(const [i,c] of DATA.entries()) selector.add(new Option(c.label,i));
+function setText(){const c=DATA[current]; $('dimensions').textContent=c.width+' × '+c.height+' px · full-resolution lossless assets';}
+function metricHTML(i,other=null){
+ const a=DATA[current].items[i];
+ if(!a.metrics)return '<strong>'+a.label+'</strong><span class="muted">Original pixels used by the benchmark</span>';
+ const m=a.metrics, parts=[['Size',m.bytes.toLocaleString()+' B'],['bpp',m.bpp.toFixed(5)],['PSNR',m.psnr.toFixed(2)+' dB'],['Y SSIM',m.ssim1024.toFixed(4)]];
+ if(m.rgb_ssim1024!=null)parts.push(['RGB SSIM',m.rgb_ssim1024.toFixed(4)]);
+ if(m.work_pixels!=null)parts.push(['Canvas',(m.work_pixels/1000).toFixed(0)+'K']);
+ if(other!==null){const o=DATA[current].items[other].metrics;if(o){const d=100*(m.bytes/o.bytes-1);parts.push(['Rate Δ',(d>=0?'+':'')+d.toFixed(1)+'%'])}}
+ return '<strong>'+a.label+'</strong><div class="nums">'+parts.map(([k,v])=>k+' <b>'+v+'</b>').join(' · ')+'</div>';
+}
+function changeCase(){
+ current=Number(selector.value);const c=DATA[current];
+ for(const el of [left,right]){el.replaceChildren();c.items.forEach((v,i)=>el.add(new Option(v.label,i)))}
+ left.value=c.left;right.value=c.right;cx=c.width/2;cy=c.height/2;fitActive=true;setText();load();
+}
+async function load(){
+ const token=++request,c=DATA[current],a=c.items[Number(left.value)],b=c.items[Number(right.value)];
+ $('statA').innerHTML=metricHTML(Number(left.value));$('statB').innerHTML=metricHTML(Number(right.value),Number(left.value));
+ $('loading').textContent='Loading full-resolution images…';$('loading').hidden=false;
+ try{
+  const open=item=>new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error(item.path));im.src=item.path;});
+  const [aa,bb]=await Promise.all([open(a),open(b)]);
+  if(token!==request)return;
+  if(aa.naturalWidth!==c.width||aa.naturalHeight!==c.height||bb.naturalWidth!==c.width||bb.naturalHeight!==c.height)throw Error('Image dimensions do not match');
+  imA=aa;imB=bb;$('loading').hidden=true;if(fitActive)fit();else draw();
+ }catch(e){if(token===request)$('loading').textContent='Cannot load image. Extract the entire ZIP and open index.html. '+e.message;}
+}
+function dimensions(){return {w:canvas.clientWidth,h:canvas.clientHeight}}
+function pane(x){const {w,h}=dimensions();return mode==='side'?{x:x<w/2?0:w/2,y:0,w:w/2,h}:{x:0,y:0,w,h};}
+function fit(){
+ const c=DATA[current],{w,h}=dimensions();z=Math.min((mode==='side'?w/2:w)/c.width,h/c.height);cx=c.width/2;cy=c.height/2;fitActive=true;draw();
+}
+function clamp(){const c=DATA[current];cx=Math.max(0,Math.min(c.width,cx));cy=Math.max(0,Math.min(c.height,cy))}
+function render(im,p,clipX=p.x,clipW=p.w){
+ ctx.save();ctx.beginPath();ctx.rect(clipX,p.y,clipW,p.h);ctx.clip();
+ ctx.imageSmoothingEnabled=z<1;ctx.imageSmoothingQuality='high';
+ ctx.drawImage(im,p.x+p.w/2-cx*z,p.y+p.h/2-cy*z,im.naturalWidth*z,im.naturalHeight*z);ctx.restore();
+}
+function draw(){
+ const {w,h}=dimensions(),dpr=window.devicePixelRatio||1;
+ const dw=Math.round(w*dpr),dh=Math.round(h*dpr);if(canvas.width!==dw||canvas.height!==dh){canvas.width=dw;canvas.height=dh}
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#0b0d12';ctx.fillRect(0,0,w,h);
+ if(imA&&imB){
+  if(mode==='side'){render(imA,{x:0,y:0,w:w/2,h});render(imB,{x:w/2,y:0,w:w/2,h});ctx.strokeStyle='#7d91ad';ctx.beginPath();ctx.moveTo(w/2,0);ctx.lineTo(w/2,h);ctx.stroke()}
+  else if(mode==='flash')render(flashB?imB:imA,{x:0,y:0,w,h});
+  else{const div=w*split;render(imA,{x:0,y:0,w,h},0,div);render(imB,{x:0,y:0,w,h},div,w-div);ctx.strokeStyle='#f0f3f8';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(div,0);ctx.lineTo(div,h);ctx.stroke();ctx.fillStyle='#ebf2fa';ctx.beginPath();ctx.arc(div,h/2,5,0,Math.PI*2);ctx.fill()}
+ }
+ $('zoom').textContent=(z*100).toFixed(z<.1?1:0)+'%';$('position').textContent='Center: '+Math.round(cx)+', '+Math.round(cy)+' px';
+}
+function zoomAt(newZ,x,y){
+ const p=pane(x),ax=x-(p.x+p.w/2),ay=y-(p.y+p.h/2);
+ newZ=Math.max(.015,Math.min(12,newZ));cx+=ax/z-ax/newZ;cy+=ay/z-ay/newZ;z=newZ;fitActive=false;clamp();draw();
+}
+function setMode(m){mode=m;for(const id of ['split','side','flash'])$(id).setAttribute('aria-pressed',String(m===id));$('splitcontrol').style.display=m==='split'?'flex':'none';if(fitActive)fit();else draw()}
+selector.onchange=changeCase;left.onchange=load;right.onchange=load;
+$('split').onclick=()=>setMode('split');$('side').onclick=()=>setMode('side');
+$('flash').onclick=()=>{if(mode==='flash')flashB=!flashB;else{flashB=false;setMode('flash')}draw()};
+$('divider').oninput=e=>{split=Number(e.target.value)/100;draw()};
+$('fit').onclick=fit;$('actual').onclick=()=>{z=1;fitActive=false;draw()};
+$('plus').onclick=()=>{z=Math.min(12,z*1.25);fitActive=false;draw()};$('minus').onclick=()=>{z=Math.max(.015,z/1.25);fitActive=false;draw()};
+canvas.addEventListener('wheel',e=>{e.preventDefault();const r=canvas.getBoundingClientRect();zoomAt(z*Math.exp(-e.deltaY*.0015),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+canvas.addEventListener('pointerdown',e=>{const r=canvas.getBoundingClientRect(),x=e.clientX-r.left;drag={x:e.clientX,y:e.clientY,split:mode==='split'&&Math.abs(x-r.width*split)<12};canvas.setPointerCapture(e.pointerId)});
+canvas.addEventListener('pointermove',e=>{if(!drag)return;if(drag.split){const r=canvas.getBoundingClientRect();split=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));$('divider').value=split*100}else{cx-=(e.clientX-drag.x)/z;cy-=(e.clientY-drag.y)/z;fitActive=false;clamp()}drag.x=e.clientX;drag.y=e.clientY;draw()});
+canvas.addEventListener('pointerup',()=>drag=null);canvas.addEventListener('pointercancel',()=>drag=null);
+window.addEventListener('keydown',e=>{if(e.code==='Space'&&!['SELECT','INPUT','BUTTON'].includes(document.activeElement.tagName)){e.preventDefault();$('flash').click()}});
+new ResizeObserver(()=>{if(fitActive)fit();else draw()}).observe($('stage'));
+changeCase();
+</script>
+</body></html>
