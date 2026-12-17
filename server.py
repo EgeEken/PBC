@@ -1,4 +1,6 @@
 import asyncio
+import hashlib
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 import io
@@ -25,6 +27,7 @@ import pbc3_benchmark
 import experimental_codecs
 from experimental_matching import match_rate
 import pbc3_decoder
+from pbc4_experimental import registry as pbc4_research
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 MAX_UPLOAD = 64 * 1024 * 1024
@@ -720,13 +723,17 @@ def release_live_source(token: str):
 @app.post("/api/benchmark/point")
 async def benchmark_point(request: Request, token: str = Form(...),
                           codec: str = Form(...), variant: str = Form(...)):
+    return await run_codec(request, _benchmark_point, _live_source_raw(token), codec, variant)
+
+
+def _live_source_raw(token):
     with _LIVE_SOURCE_LOCK:
         entry = _LIVE_SOURCES.get(token)
         if entry is None or time.monotonic() - entry[1] > 600:
             raise HTTPException(410, "Live source expired. Resume to upload it again.")
         raw = entry[0]
         _LIVE_SOURCES[token] = (raw, time.monotonic())
-    return await run_codec(request, _benchmark_point, raw, codec, variant)
+    return raw
 
 
 def _benchmark_config(codec, variant):
@@ -801,6 +808,171 @@ def _benchmark_reconstruct(cancelled, raw, codec, variant):
         meta = dict(bpp=len(data)*8/(img.width*img.height), mse=mse, psnr=psnr(mse),
                     encode_seconds=enc, decode_seconds=dec, bytes=len(data))
     return image_result(meta, rec, b"", "full")
+
+
+# Experimental PBC4 benchmarks are isolated from the production registry and SQLite runs.
+_RESEARCH_TARGETS = OrderedDict()
+
+
+@lru_cache(maxsize=1)
+def _research_archive():
+    return json.loads((Path(_HERE) / "pbc4_experimental" / "archive.json").read_text())
+
+
+@app.get("/api/benchmark/research/catalog")
+def research_catalog():
+    archive = _research_archive()
+    return dict(policies={c: p[0] for c, p in pbc4_research.POLICIES.items()},
+                current=pbc4_research.CURRENT, presets=pbc4_research.PRESETS,
+                extended=pbc4_research.EXTENDED, archive_label=archive["label"],
+                archive_images=list(archive["images"]), archive_note=archive["note"])
+
+
+@app.get("/api/benchmark/research/archive/{name}")
+def research_archive(name: str):
+    archive = _research_archive()
+    item = archive["images"].get(name)
+    paths = {p.name: p for p in pbc3_benchmark.dataset_paths()}
+    if item is None or name not in paths:
+        raise HTTPException(404, "Research image unavailable")
+    if hashlib.sha256(paths[name].read_bytes()).hexdigest() != item["file_sha256"]:
+        raise HTTPException(409, "Bundled source differs from the frozen research image")
+    return dict(label=archive["label"], note=archive["note"], **item)
+
+
+def _research_selection(codecs):
+    selected = list(dict.fromkeys(codecs.split(",")))
+    conventional = [c for c in selected if c not in pbc4_research.POLICIES]
+    candidates = [c for c in selected if c in pbc4_research.POLICIES]
+    jobs = benchmark_jobs(",".join(conventional))["jobs"] if conventional else []
+    return jobs, candidates
+
+
+@app.get("/api/benchmark/research/jobs")
+def research_jobs(codecs: str, extended: bool = False):
+    conventional, candidates = _research_selection(codecs)
+    return dict(jobs=conventional + pbc4_research.jobs(candidates, extended))
+
+
+def _research_targets(cancelled, raw, img):
+    # Serialized by the existing codec work lock. Cache only the byte counts, never image bytes.
+    key = hashlib.sha256(raw).hexdigest()
+    if key not in _RESEARCH_TARGETS:
+        measured = {}
+        for preset in pbc4_research.PRESETS:
+            if cancelled.is_set():
+                raise HTTPException(499, "Benchmark stopped")
+            cfg = PBC3_PRESETS[preset](compute_final_mse=False, learned_filler_model_path=str(Path(_HERE) / "patch_policy.npz"))
+            measured[preset] = len(PBC3.compress(img, cfg).data)
+        _RESEARCH_TARGETS[key] = pbc4_research.targets(measured)
+        if len(_RESEARCH_TARGETS) > 16:
+            _RESEARCH_TARGETS.popitem(last=False)
+    _RESEARCH_TARGETS.move_to_end(key)
+    return _RESEARCH_TARGETS[key]
+
+
+def _research_prepare(cancelled, raw, candidates):
+    if not candidates:
+        return dict(targets={})
+    img = read_image(raw).convert("RGB")
+    targets = _research_targets(cancelled, raw, img)
+    for codec in candidates:
+        if cancelled.is_set():
+            raise HTTPException(499, "Benchmark stopped")
+        pbc4_research.warm(codec)
+    return dict(targets=targets)
+
+
+@app.post("/api/benchmark/research/prepare")
+async def research_prepare(request: Request, token: str = Form(...), codecs: str = Form(...)):
+    _, candidates = _research_selection(codecs)
+    return await run_codec(request, _research_prepare, _live_source_raw(token), candidates)
+
+
+def _research_roundtrip(cancelled, raw, codec, variant):
+    if codec not in pbc4_research.POLICIES or variant not in pbc4_research.PRESETS + pbc4_research.EXTENDED:
+        raise HTTPException(400, "Invalid PBC4 codec or preset")
+    img = read_image(raw).convert("RGB")
+    target = _research_targets(cancelled, raw, img)[variant]
+    if cancelled.is_set():
+        raise HTTPException(499, "Benchmark stopped")
+    pbc4_research.warm(codec)
+    arr = np.asarray(img)
+    try:
+        stream, rec, enc, dec = pbc4_research.roundtrip(arr, target, codec)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    mse = pbc3_benchmark._mse(arr, rec)
+    meta = dict(codec=codec, variant=variant, q=None, target_bytes=target, bytes=len(stream),
+                bpp=len(stream)*8/(img.width*img.height), mse=mse, psnr=psnr(mse),
+                encode_seconds=enc, decode_seconds=dec, stream_sha256=hashlib.sha256(stream).hexdigest())
+    return meta, Image.fromarray(rec)
+
+
+def _research_point(cancelled, raw, codec, variant):
+    if codec in pbc4_research.POLICIES:
+        return _research_roundtrip(cancelled, raw, codec, variant)[0]
+    return _benchmark_point(cancelled, raw, codec, variant)
+
+
+@app.post("/api/benchmark/research/point")
+async def research_point(request: Request, token: str = Form(...), codec: str = Form(...), variant: str = Form(...)):
+    return await run_codec(request, _research_point, _live_source_raw(token), codec, variant)
+
+
+def _research_reconstruct(cancelled, raw, codec, variant):
+    if codec in pbc4_research.POLICIES:
+        meta, rec = _research_roundtrip(cancelled, raw, codec, variant)
+        return image_result(meta, rec, b"", "full")
+    return _benchmark_reconstruct(cancelled, raw, codec, variant)
+
+
+@app.post("/api/benchmark/research/reconstruct")
+async def research_reconstruct(request: Request, image: UploadFile = File(...),
+                               codec: str = Form(...), variant: str = Form("")):
+    return await run_codec(request, _research_reconstruct, await read_upload(image), codec, variant)
+
+
+def _research_archive_reconstruct(cancelled, name, codec, variant):
+    archive = research_archive(name)
+    source = next(p for p in pbc3_benchmark.dataset_paths() if p.name == name)
+    img = read_image(source.read_bytes()).convert("RGB")
+    if codec == "Original":
+        return image_result({}, img, b"", "full")
+    row = next((r for r in archive["rows"] if r["codec"] == codec and r["variant"] == variant), None)
+    if row is None:
+        raise HTTPException(400, "Not a measured archive point")
+    if cancelled.is_set():
+        raise HTTPException(499, "Benchmark stopped")
+    if codec in pbc4_research.POLICIES:
+        stream = pbc4_research.encode(np.asarray(img), row["target_bytes"], codec)
+        rec = Image.fromarray(pbc4_research.decode(stream))
+    elif codec == "PBC3":
+        cfg = PBC3_PRESETS[variant](compute_final_mse=False, learned_filler_model_path=str(Path(_HERE) / "patch_policy.npz"))
+        stream = PBC3.compress(img, cfg).data
+        rec = PBC3.decompress(stream).image.convert("RGB")
+    elif codec in ("JPEG", "AVIF"):
+        params = row["params"]
+        buf = io.BytesIO()
+        if codec == "JPEG":
+            img.save(buf, format=codec, quality=params["q"], optimize=True, subsampling=0 if params.get("subsampling") == "4:4:4" else 2)
+        else:
+            img.save(buf, format=codec, quality=params["q"], speed=8, subsampling=params.get("subsampling", "4:2:0"), max_threads=1)
+        stream = buf.getvalue()
+        with Image.open(io.BytesIO(stream)) as decoded:
+            rec = decoded.convert("RGB")
+    else:
+        raise HTTPException(400, "Unsupported archive codec")
+    if rec.size != img.size or hashlib.sha256(np.asarray(rec).tobytes()).hexdigest() != row["rgb_sha256"]:
+        raise HTTPException(409, "Current codec build cannot reproduce this archived reconstruction. Run a fresh benchmark instead.")
+    meta = dict(row, archive_pixels_verified=True, archive_stream_verified=hashlib.sha256(stream).hexdigest() == row["stream_sha256"])
+    return image_result(meta, rec, b"", "full")
+
+
+@app.post("/api/benchmark/research/archive/reconstruct")
+async def research_archive_reconstruct(request: Request, name: str = Form(...),
+                                       codec: str = Form(...), variant: str = Form("")):
+    return await run_codec(request, _research_archive_reconstruct, name, codec, variant)
 
 
 @app.get("/api/benchmark/download_db")

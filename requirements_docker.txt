@@ -9,3 +9,5 @@ numba==0.65.1
 llvmlite==0.47.0
 imageio==2.37.3
 imageio-ffmpeg==0.6.0
+
+scipy==1.18.1
