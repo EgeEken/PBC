@@ -1,0 +1,25 @@
+{
+  "images": [
+    "ducklings.jpg",
+    "field.jpg",
+    "monet.jpg",
+    "mario64.png",
+    "stockpoint.jpg",
+    "eiffel.png",
+    "sample2.jpg",
+    "sample4.jpg"
+  ],
+  "examples": 258,
+  "parameters": 225,
+  "log_utility_train_rmse": 0.20893138647079468,
+  "loo_log_utility_rmse": {
+    "ducklings.jpg": 0.4949038624763489,
+    "eiffel.png": 0.4255013167858124,
+    "field.jpg": 0.6339695453643799,
+    "mario64.png": 0.7248530983924866,
+    "monet.jpg": 0.23838819563388824,
+    "sample2.jpg": 0.27275440096855164,
+    "sample4.jpg": 0.4227534830570221,
+    "stockpoint.jpg": 0.5120340585708618
+  }
+}

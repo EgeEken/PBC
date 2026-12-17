@@ -1,0 +1,187 @@
+{
+  "images": [
+    "ducklings.jpg",
+    "field.jpg",
+    "monet.jpg",
+    "mario64.png",
+    "stockpoint.jpg",
+    "eiffel.png",
+    "sample2.jpg",
+    "sample4.jpg"
+  ],
+  "examples": 24,
+  "actual_encodes": 72,
+  "parameters": 24,
+  "loo": [
+    {
+      "image": "ducklings.jpg",
+      "choice": 0.65,
+      "oracle": 0.65,
+      "regret_db": 0.0,
+      "vs_fixed_db": 0.3740124137757295
+    },
+    {
+      "image": "ducklings.jpg",
+      "choice": 0.65,
+      "oracle": 0.45,
+      "regret_db": 0.018779659683455647,
+      "vs_fixed_db": -0.018779659683455647
+    },
+    {
+      "image": "ducklings.jpg",
+      "choice": 0.65,
+      "oracle": 0.65,
+      "regret_db": 0.0,
+      "vs_fixed_db": 0.030467074470233016
+    },
+    {
+      "image": "field.jpg",
+      "choice": 0.85,
+      "oracle": 0.45,
+      "regret_db": 0.2519744629383157,
+      "vs_fixed_db": -0.2519744629383157
+    },
+    {
+      "image": "field.jpg",
+      "choice": 0.65,
+      "oracle": 0.65,
+      "regret_db": 0.0,
+      "vs_fixed_db": 0.002385477358365067
+    },
+    {
+      "image": "field.jpg",
+      "choice": 0.65,
+      "oracle": 0.65,
+      "regret_db": 0.0,
+      "vs_fixed_db": 0.10983602701830919
+    },
+    {
+      "image": "monet.jpg",
+      "choice": 0.85,
+      "oracle": 0.85,
+      "regret_db": 0.0,
+      "vs_fixed_db": 0.23929952687724126
+    },
+    {
+      "image": "monet.jpg",
+      "choice": 0.85,
+      "oracle": 0.85,
+      "regret_db": 0.0,
+      "vs_fixed_db": 0.21269772002938764
+    },
+    {
+      "image": "monet.jpg",
+      "choice": 0.65,
+      "oracle": 0.85,
+      "regret_db": 0.14306593244728744,
+      "vs_fixed_db": 0.215220787796622
+    },
+    {
+      "image": "mario64.png",
+      "choice": 0.85,
+      "oracle": 0.85,
+      "regret_db": 0.0,
+      "vs_fixed_db": 0.49814505748997745
+    },
+    {
+      "image": "mario64.png",
+      "choice": 0.45,
+      "oracle": 0.85,
+      "regret_db": 0.056068014648411414,
+      "vs_fixed_db": -0.0
+    },
+    {
+      "image": "mario64.png",
+      "choice": 0.45,
+      "oracle": 0.85,
+      "regret_db": 0.3417750981039385,
+      "vs_fixed_db": -0.0
+    },
+    {
+      "image": "stockpoint.jpg",
+      "choice": 0.65,
+      "oracle": 0.85,
+      "regret_db": 0.06666110426218264,
+      "vs_fixed_db": 0.41366721149145225
+    },
+    {
+      "image": "stockpoint.jpg",
+      "choice": 0.65,
+      "oracle": 0.85,
+      "regret_db": 0.029728021128733347,
+      "vs_fixed_db": 0.15182453811300187
+    },
+    {
+      "image": "stockpoint.jpg",
+      "choice": 0.45,
+      "oracle": 0.85,
+      "regret_db": 0.458101666087907,
+      "vs_fixed_db": -0.0
+    },
+    {
+      "image": "eiffel.png",
+      "choice": 0.45,
+      "oracle": 0.85,
+      "regret_db": 0.14173936289801714,
+      "vs_fixed_db": -0.0
+    },
+    {
+      "image": "eiffel.png",
+      "choice": 0.45,
+      "oracle": 0.85,
+      "regret_db": 0.14173936289801714,
+      "vs_fixed_db": -0.0
+    },
+    {
+      "image": "eiffel.png",
+      "choice": 0.45,
+      "oracle": 0.45,
+      "regret_db": 0.0,
+      "vs_fixed_db": -0.0
+    },
+    {
+      "image": "sample2.jpg",
+      "choice": 0.45,
+      "oracle": 0.85,
+      "regret_db": 0.20457635817097905,
+      "vs_fixed_db": -0.0
+    },
+    {
+      "image": "sample2.jpg",
+      "choice": 0.45,
+      "oracle": 0.85,
+      "regret_db": 0.20457635817097905,
+      "vs_fixed_db": -0.0
+    },
+    {
+      "image": "sample2.jpg",
+      "choice": 0.45,
+      "oracle": 0.45,
+      "regret_db": 0.0,
+      "vs_fixed_db": -0.0
+    },
+    {
+      "image": "sample4.jpg",
+      "choice": 0.85,
+      "oracle": 0.45,
+      "regret_db": 0.343483940902448,
+      "vs_fixed_db": -0.343483940902448
+    },
+    {
+      "image": "sample4.jpg",
+      "choice": 0.85,
+      "oracle": 0.45,
+      "regret_db": 0.343483940902448,
+      "vs_fixed_db": -0.343483940902448
+    },
+    {
+      "image": "sample4.jpg",
+      "choice": 0.65,
+      "oracle": 0.45,
+      "regret_db": 0.058376981165652805,
+      "vs_fixed_db": -0.058376981165652805
+    }
+  ],
+  "mean_loo_regret_db": 0.11683876101703221,
+  "mean_loo_vs_fixed_db": 0.051310702034499965
+}

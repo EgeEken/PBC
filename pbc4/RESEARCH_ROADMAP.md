@@ -2,7 +2,11 @@
 
 Date: 2026-12-15. Status: architecture hypotheses and implementation plan, not a codec or measured performance result. See [AGENTS.md](../AGENTS.md) for binding constraints and [RELATED_WORK.md](RELATED_WORK.md) for source-backed research and past failures.
 
-## Decision
+## Direction update — 2026-12-17
+
+The fixed-wavelet Pass 1 is retained as a control, not the selected architecture. After reviewing its low-rate artifacts and the user's PBC tenets, the next direction is genuine source-derived spatial painting: broad feathered/adaptive/foveated detail brushes, learned local priority and initialization budget using tiny models trained on a few diverse images. See [PBC4-A results](brush_a/RESULTS.md) for measured prototypes and decisions. The original roadmap below documents the discarded-as-primary multiscale transform hypothesis and still-applicable benchmark/speed gates.
+
+## Historical decision
 
 Start clean, with a **progressive native-resolution multiscale coefficient codec** as the first architecture. This is the second direction in the older Pass 26 audit, not a continuation of its failed V4-A/V4-B regional sidecars (Passes 42–44). The 3.x coarse initialization / refinement idea survives, but refinement encodes information in a single multiscale representation instead of repeatedly painting a resized canvas. The decoder reconstructs through a fixed transform; the encoder learns which information to transmit.
 

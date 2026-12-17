@@ -1,0 +1,590 @@
+[
+  {
+    "image": "googlewiki.png",
+    "preset": "compression",
+    "label": "PBC3.1",
+    "setting": "compression",
+    "bytes": 23098,
+    "psnr": 18.10904786581117,
+    "times_ms": [
+      27.344571999492473,
+      27.115598000818864,
+      28.128259000368416
+    ],
+    "median_ms": 27.344571999492473
+  },
+  {
+    "image": "googlewiki.png",
+    "preset": "compression",
+    "label": "PBC4 wavelet",
+    "setting": "step 401 (rate probe)",
+    "bytes": 22978,
+    "psnr": 17.695930229278027,
+    "times_ms": [
+      14.077525000175228,
+      13.055978999545914,
+      14.26494699990144
+    ],
+    "median_ms": 14.077525000175228
+  },
+  {
+    "image": "googlewiki.png",
+    "preset": "compression",
+    "label": "AVIF nearest PSNR",
+    "setting": "q1 (libavif 1.3.0)",
+    "bytes": 9008,
+    "psnr": 17.64931973762666,
+    "times_ms": [
+      6.527172999994946,
+      7.198912999228924,
+      5.537105000257725
+    ],
+    "median_ms": 6.527172999994946
+  },
+  {
+    "image": "googlewiki.png",
+    "preset": "compression",
+    "label": "4A best painted \u00b7 reference",
+    "setting": "macro-native-0.35",
+    "bytes": 23082,
+    "psnr": 17.312715132058404,
+    "times_ms": [
+      46.08036999889009,
+      46.92921700006991,
+      46.72088299957977
+    ],
+    "median_ms": 46.72088299957977
+  },
+  {
+    "image": "googlewiki.png",
+    "preset": "compression",
+    "label": "4A best painted \u00b7 fast",
+    "setting": "macro-native-0.35",
+    "bytes": 23082,
+    "psnr": 17.312715132058404,
+    "times_ms": [
+      31.086568000318948,
+      31.607139999323408,
+      31.14616800121439
+    ],
+    "median_ms": 31.14616800121439
+  },
+  {
+    "image": "googlewiki.png",
+    "preset": "compression",
+    "label": "4A budget policy \u00b7 reference",
+    "setting": "macro-fovea_full-budget",
+    "bytes": 23078,
+    "psnr": 17.1311652215979,
+    "times_ms": [
+      66.91334200149868,
+      64.19966299836233,
+      64.13911100025871
+    ],
+    "median_ms": 64.19966299836233
+  },
+  {
+    "image": "googlewiki.png",
+    "preset": "compression",
+    "label": "4A budget policy \u00b7 fast",
+    "setting": "macro-fovea_full-budget",
+    "bytes": 23078,
+    "psnr": 17.1311652215979,
+    "times_ms": [
+      27.63038100056292,
+      27.4407560009422,
+      27.70339099879493
+    ],
+    "median_ms": 27.63038100056292
+  },
+  {
+    "image": "googlewiki.png",
+    "preset": "high_quality",
+    "label": "PBC3.1",
+    "setting": "high_quality",
+    "bytes": 138340,
+    "psnr": 19.591195846239064,
+    "times_ms": [
+      53.99346800004423,
+      50.88929100020323,
+      41.57562699947448
+    ],
+    "median_ms": 50.88929100020323
+  },
+  {
+    "image": "googlewiki.png",
+    "preset": "high_quality",
+    "label": "PBC4 wavelet",
+    "setting": "step 96",
+    "bytes": 141192,
+    "psnr": 26.452569139723963,
+    "times_ms": [
+      13.01184300064051,
+      11.349594000421348,
+      11.24888199956331
+    ],
+    "median_ms": 11.349594000421348
+  },
+  {
+    "image": "googlewiki.png",
+    "preset": "high_quality",
+    "label": "AVIF nearest PSNR",
+    "setting": "q30 (libavif 1.3.0)",
+    "bytes": 57514,
+    "psnr": 23.629678652605328,
+    "times_ms": [
+      9.943098999428912,
+      12.338706001173705,
+      11.732589000530425
+    ],
+    "median_ms": 11.732589000530425
+  },
+  {
+    "image": "googlewiki.png",
+    "preset": "high_quality",
+    "label": "4A best painted \u00b7 reference",
+    "setting": "macro-guided-0.45",
+    "bytes": 137502,
+    "psnr": 23.6175896827238,
+    "times_ms": [
+      130.95170599990524,
+      145.3253979998408,
+      137.71761400130345
+    ],
+    "median_ms": 137.71761400130345
+  },
+  {
+    "image": "googlewiki.png",
+    "preset": "high_quality",
+    "label": "4A best painted \u00b7 fast",
+    "setting": "macro-guided-0.45",
+    "bytes": 137502,
+    "psnr": 23.6175896827238,
+    "times_ms": [
+      171.3416969996615,
+      145.4015769995749,
+      167.28010099905077
+    ],
+    "median_ms": 167.28010099905077
+  },
+  {
+    "image": "googlewiki.png",
+    "preset": "high_quality",
+    "label": "4A budget policy \u00b7 reference",
+    "setting": "macro-fovea_full-budget",
+    "bytes": 137423,
+    "psnr": 23.424283429279143,
+    "times_ms": [
+      106.30283299906296,
+      108.28102799860062,
+      118.32598000000871
+    ],
+    "median_ms": 108.28102799860062
+  },
+  {
+    "image": "googlewiki.png",
+    "preset": "high_quality",
+    "label": "4A budget policy \u00b7 fast",
+    "setting": "macro-fovea_full-budget",
+    "bytes": 137423,
+    "psnr": 23.424283429279143,
+    "times_ms": [
+      79.71598099902621,
+      79.90333199995803,
+      82.18937899982848
+    ],
+    "median_ms": 79.90333199995803
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "compression",
+    "label": "PBC3.1",
+    "setting": "compression",
+    "bytes": 6949,
+    "psnr": 27.983872736603725,
+    "times_ms": [
+      133.8214440002048,
+      120.93075699885958,
+      82.35751600113872
+    ],
+    "median_ms": 120.93075699885958
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "compression",
+    "label": "PBC4 wavelet",
+    "setting": "step 1134 (rate probe)",
+    "bytes": 6885,
+    "psnr": 27.81651400035451,
+    "times_ms": [
+      150.1653309987887,
+      224.4884000010643,
+      121.79262199970253
+    ],
+    "median_ms": 150.1653309987887
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "compression",
+    "label": "AVIF nearest PSNR",
+    "setting": "q0 (libavif 1.3.0)",
+    "bytes": 10625,
+    "psnr": 28.90846672660366,
+    "times_ms": [
+      102.62745900035952,
+      35.414599000432645,
+      36.8865159998677
+    ],
+    "median_ms": 36.8865159998677
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "compression",
+    "label": "4A best painted \u00b7 reference",
+    "setting": "macro-guided-0.65",
+    "bytes": 6944,
+    "psnr": 27.732911950851875,
+    "times_ms": [
+      432.7067869999155,
+      429.47554199963633,
+      480.68442700059677
+    ],
+    "median_ms": 432.7067869999155
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "compression",
+    "label": "4A best painted \u00b7 fast",
+    "setting": "macro-guided-0.65",
+    "bytes": 6944,
+    "psnr": 27.732911950851875,
+    "times_ms": [
+      264.9361329986277,
+      273.1788199998846,
+      260.4126409987657
+    ],
+    "median_ms": 264.9361329986277
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "compression",
+    "label": "4A budget policy \u00b7 reference",
+    "setting": "macro-fovea_full-budget",
+    "bytes": 6946,
+    "psnr": 27.38393458590086,
+    "times_ms": [
+      395.4983439998614,
+      343.51763400081836,
+      316.5656100009073
+    ],
+    "median_ms": 343.51763400081836
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "compression",
+    "label": "4A budget policy \u00b7 fast",
+    "setting": "macro-fovea_full-budget",
+    "bytes": 6946,
+    "psnr": 27.38393458590086,
+    "times_ms": [
+      114.41457699947932,
+      86.80296500097029,
+      89.6988179993059
+    ],
+    "median_ms": 89.6988179993059
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "high_quality",
+    "label": "PBC3.1",
+    "setting": "high_quality",
+    "bytes": 29598,
+    "psnr": 32.70991272981793,
+    "times_ms": [
+      74.85397699929308,
+      131.70877400079917,
+      95.26649699910195
+    ],
+    "median_ms": 95.26649699910195
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "high_quality",
+    "label": "PBC4 wavelet",
+    "setting": "step 247 (rate probe)",
+    "bytes": 29181,
+    "psnr": 34.2506485423436,
+    "times_ms": [
+      179.10268400009954,
+      223.29308699954709,
+      223.98409000015818
+    ],
+    "median_ms": 223.29308699954709
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "high_quality",
+    "label": "AVIF nearest PSNR",
+    "setting": "q10 (libavif 1.3.0)",
+    "bytes": 17888,
+    "psnr": 33.39788186223473,
+    "times_ms": [
+      55.4117480005516,
+      68.38309100021434,
+      128.96275100138155
+    ],
+    "median_ms": 68.38309100021434
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "high_quality",
+    "label": "4A best painted \u00b7 reference",
+    "setting": "macro-fovea_full-0.45",
+    "bytes": 29590,
+    "psnr": 33.24154370876044,
+    "times_ms": [
+      367.74366500139877,
+      352.0157269995252,
+      379.5498880008381
+    ],
+    "median_ms": 367.74366500139877
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "high_quality",
+    "label": "4A best painted \u00b7 fast",
+    "setting": "macro-fovea_full-0.45",
+    "bytes": 29590,
+    "psnr": 33.24154370876044,
+    "times_ms": [
+      113.95269200147595,
+      91.33510399988154,
+      87.89997299936658
+    ],
+    "median_ms": 91.33510399988154
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "high_quality",
+    "label": "4A budget policy \u00b7 reference",
+    "setting": "macro-fovea_full-budget",
+    "bytes": 29589,
+    "psnr": 33.08554620706752,
+    "times_ms": [
+      339.0335399999458,
+      324.88560099955066,
+      297.7548870003375
+    ],
+    "median_ms": 324.88560099955066
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "high_quality",
+    "label": "4A budget policy \u00b7 fast",
+    "setting": "macro-fovea_full-budget",
+    "bytes": 29589,
+    "psnr": 33.08554620706752,
+    "times_ms": [
+      97.2656169997208,
+      93.02798599856033,
+      77.69692900001246
+    ],
+    "median_ms": 93.02798599856033
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "compression",
+    "label": "PBC3.1",
+    "setting": "compression",
+    "bytes": 3704,
+    "psnr": 28.643011302098603,
+    "times_ms": [
+      101.85132100014016,
+      112.87973899925419,
+      128.40697999854456
+    ],
+    "median_ms": 112.87973899925419
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "compression",
+    "label": "PBC4 wavelet",
+    "setting": "step 1748 (rate probe)",
+    "bytes": 3771,
+    "psnr": 26.953727258837436,
+    "times_ms": [
+      201.8184780008596,
+      210.42836100059503,
+      176.3835720012139
+    ],
+    "median_ms": 201.8184780008596
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "compression",
+    "label": "AVIF nearest PSNR",
+    "setting": "q0 (libavif 1.3.0)",
+    "bytes": 6920,
+    "psnr": 29.008184330570167,
+    "times_ms": [
+      80.1578390000941,
+      70.23942900013935,
+      45.69630399964808
+    ],
+    "median_ms": 70.23942900013935
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "compression",
+    "label": "4A best painted \u00b7 reference",
+    "setting": "macro-fovea_full-budget",
+    "bytes": 3701,
+    "psnr": 28.913965725133842,
+    "times_ms": [
+      371.99208599849953,
+      258.0869649991655,
+      267.2589430003427
+    ],
+    "median_ms": 267.2589430003427
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "compression",
+    "label": "4A best painted \u00b7 fast",
+    "setting": "macro-fovea_full-budget",
+    "bytes": 3701,
+    "psnr": 28.913965725133842,
+    "times_ms": [
+      59.33032000029925,
+      51.622221999423346,
+      59.53027999930782
+    ],
+    "median_ms": 59.33032000029925
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "compression",
+    "label": "4A budget policy \u00b7 reference",
+    "setting": "macro-fovea_full-budget",
+    "bytes": 3701,
+    "psnr": 28.913965725133842,
+    "times_ms": [
+      291.1792209997657,
+      296.07344800024293,
+      348.9680340007908
+    ],
+    "median_ms": 296.07344800024293
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "compression",
+    "label": "4A budget policy \u00b7 fast",
+    "setting": "macro-fovea_full-budget",
+    "bytes": 3701,
+    "psnr": 28.913965725133842,
+    "times_ms": [
+      62.38449099873833,
+      46.94647299947974,
+      46.03733699877921
+    ],
+    "median_ms": 46.94647299947974
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "high_quality",
+    "label": "PBC3.1",
+    "setting": "high_quality",
+    "bytes": 26146,
+    "psnr": 34.35049196917491,
+    "times_ms": [
+      99.79926599953615,
+      78.72407300055784,
+      73.17688900002395
+    ],
+    "median_ms": 78.72407300055784
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "high_quality",
+    "label": "PBC4 wavelet",
+    "setting": "step 283 (rate probe)",
+    "bytes": 25854,
+    "psnr": 34.664485241064966,
+    "times_ms": [
+      172.98798899901158,
+      170.02089800007525,
+      139.01126100063266
+    ],
+    "median_ms": 170.02089800007525
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "high_quality",
+    "label": "AVIF nearest PSNR",
+    "setting": "q10 (libavif 1.3.0)",
+    "bytes": 13345,
+    "psnr": 34.457465329306785,
+    "times_ms": [
+      123.3680799996364,
+      125.51227400035714,
+      71.09777000005124
+    ],
+    "median_ms": 123.3680799996364
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "high_quality",
+    "label": "4A best painted \u00b7 reference",
+    "setting": "macro-fovea_full-0.65",
+    "bytes": 26112,
+    "psnr": 34.00535958741168,
+    "times_ms": [
+      276.6984780009807,
+      276.8444180001097,
+      273.175189999165
+    ],
+    "median_ms": 276.6984780009807
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "high_quality",
+    "label": "4A best painted \u00b7 fast",
+    "setting": "macro-fovea_full-0.65",
+    "bytes": 26112,
+    "psnr": 34.00535958741168,
+    "times_ms": [
+      85.47291800095991,
+      78.12449799894239,
+      87.47124299952702
+    ],
+    "median_ms": 85.47291800095991
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "high_quality",
+    "label": "4A budget policy \u00b7 reference",
+    "setting": "macro-fovea_full-budget",
+    "bytes": 26112,
+    "psnr": 34.00535958741168,
+    "times_ms": [
+      390.4913469996245,
+      284.8870409998199,
+      379.8290790000465
+    ],
+    "median_ms": 379.8290790000465
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "high_quality",
+    "label": "4A budget policy \u00b7 fast",
+    "setting": "macro-fovea_full-budget",
+    "bytes": 26112,
+    "psnr": 34.00535958741168,
+    "times_ms": [
+      87.85853500012308,
+      79.18890899964026,
+      86.54334700077015
+    ],
+    "median_ms": 86.54334700077015
+  }
+]
