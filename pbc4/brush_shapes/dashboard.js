@@ -13,8 +13,8 @@ for(const row of R.scores){
  const cells=[(row.series===R.chosen?'Current PBC4 · ':'')+row.name,signed(row.delta,3)+' dB',signed(row.ssim_delta,4),row.wins+'/'+row.n,signed(row.vs31,3)+' dB',row.mean_budget_pct.toFixed(1)+'%'];
  cells.forEach((v,i)=>{const td=document.createElement('td');td.textContent=v;if(i===1||i===2||i===4)td.className=v.startsWith('+')?'pos':v.startsWith('-')?'neg':'';tr.append(td)});$('rank').querySelector('tbody').append(tr);
 }
-const geometric=R.scores.filter(x=>x.series.startsWith('shape-')).sort((a,b)=>b.delta-a.delta), top=geometric[0];
-$('findText').textContent=(R.chosen===control.series?'The learned-budget foveated rectangle remains the strongest fixed candidate in this screen. ':'The best fixed candidate in this screen is '+best.name+'. ')+ 'Best new shape policy: '+top.name+' ('+signed(top.delta,3)+' dB vs foveated control; '+top.wins+'/'+top.n+' anchors improved). '+ 'The average is across target budgets, not exactly matched bytes or subjective quality. Use the images below to check whether local structure actually looks better.';
+const geometric=R.scores.filter(x=>x.series.startsWith('shape-')).sort((a,b)=>b.delta-a.delta), bestGeometry=geometric[0];
+$('findText').textContent=(R.chosen===control.series?'The learned-budget foveated rectangle remains the strongest fixed candidate in this screen. ':'The best fixed candidate in this screen is '+best.name+'. ')+ 'Best new shape policy: '+bestGeometry.name+' ('+signed(bestGeometry.delta,3)+' dB vs foveated control; '+bestGeometry.wins+'/'+bestGeometry.n+' anchors improved). '+ 'The average is across target budgets, not exactly matched bytes or subjective quality. Use the images below to check whether local structure actually looks better.';
 if(R.timing?.length){
  const t=R.timing, b=document.createElement('div');b.innerHTML='<h3>Warm serial decoding (milliseconds)</h3><div class="table-wrap"><table><thead><tr><th>Image / budget</th><th>Current PBC4</th><th>Shape router</th><th>AVIF nearest PSNR</th></tr></thead><tbody></tbody></table></div>';
  for(const name of names.slice(0,3))for(const p of ['compression','high_quality']){

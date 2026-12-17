@@ -137,7 +137,8 @@ def main():
     template=template.replace("<header><h1>PBC / Image comparison</h1><span id=\"dimensions\" class=\"dim\"></span></header>",Path(__file__).with_name("dashboard.html").read_text())
     template=template.replace("['Y SSIM',m.ssim1024.toFixed(4)]","['RGB SSIM',m.ssim1024.toFixed(4)]")
     template=template.replace("__DATA__",json.dumps(case_jobs,separators=(",",":")).replace("</","<\\/"))
-    template=template.replace("changeCase();\n</script>","selector.value=DATA.findIndex(c=>c.image==='googlewiki.png'&&c.preset==='compression');changeCase();\nconst RESEARCH="+json.dumps({k:v for k,v in data.items() if k!="cases"},separators=(",",":")).replace("</","<\\/")+";\n"+Path(__file__).with_name("dashboard.js").read_text()+"\n</script>")
+    template=template.replace("changeCase();\n</script>","selector.value=DATA.findIndex(c=>c.image==='googlewiki.png'&&c.preset==='compression');\nconst RESEARCH="+json.dumps({k:v for k,v in data.items() if k!="cases"},separators=(",",":")).replace("</","<\\/")+";\n"+Path(__file__).with_name("dashboard.js").read_text()+"\ndocument.getElementById('startupStatus').hidden=true;\nchangeCase();\n</script>")
+    template=template.replace("<script>","<script>\n(() => {\n'use strict';\ntry {").replace("</script>","} catch (error) {\nconst status=document.getElementById('startupStatus');\nstatus.hidden=false;status.textContent='Report initialization failed: '+error.message;\nconsole.error(error);\n}\n})();\n</script>")
     (OUT/"index.html").write_text(template)
     fields=["image","series","preset","setting","bytes","bpp","psnr","ssim1024"]
     with (OUT/"all_RD_points.csv").open("w") as f:
