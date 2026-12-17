@@ -1,0 +1,66 @@
+[
+  {
+    "image": "mario64.png",
+    "preset": "compression",
+    "project3": 21.128525482326825,
+    "ink": 21.147398625276438,
+    "layered": 21.067050732418814,
+    "layered35": 21.067050732418814
+  },
+  {
+    "image": "mario64.png",
+    "preset": "high_quality",
+    "project3": 27.43607914060712,
+    "ink": 26.432171993678185,
+    "layered": 27.316708582319563,
+    "layered35": 27.316708582319563
+  },
+  {
+    "image": "stockpoint.jpg",
+    "preset": "compression",
+    "project3": 31.30648223656776,
+    "ink": 30.545619575346848,
+    "layered": 31.113312364591728,
+    "layered35": 31.113312364591728
+  },
+  {
+    "image": "stockpoint.jpg",
+    "preset": "high_quality",
+    "project3": 36.45286739694805,
+    "ink": 34.83337556840158,
+    "layered": 36.3387654216698,
+    "layered35": 36.3387654216698
+  },
+  {
+    "image": "15k_kills.png",
+    "preset": "compression",
+    "project3": 24.021380695199568,
+    "ink": 32.1933766021909,
+    "layered": 30.570513309874126,
+    "layered35": 32.03898476057251
+  },
+  {
+    "image": "15k_kills.png",
+    "preset": "high_quality",
+    "project3": 35.19988596186116,
+    "ink": 39.70343038121901,
+    "layered": 39.08262760216633,
+    "layered35": 39.0531570486827
+  },
+  {
+    "image": "ratedistortion.png",
+    "preset": "compression",
+    "project3": 23.496525077033134,
+    "ink": 23.777479970772696,
+    "layered": 23.5571938544741,
+    "layered35": 23.880151368741018
+  },
+  {
+    "image": "ratedistortion.png",
+    "preset": "high_quality",
+    "project3": 38.38036661209539,
+    "ink": 29.228262456392397,
+    "layered": 36.54012283720158,
+    "layered35": 36.820333043715394
+  }
+]

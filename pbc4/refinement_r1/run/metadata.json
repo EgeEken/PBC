@@ -1,0 +1,22 @@
+{
+  "system": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "python": "3.12.16",
+  "numpy": "2.3.5",
+  "images": [
+    "googlewiki.png",
+    "flower.jpg",
+    "coast.jpg",
+    "cat.jpg",
+    "seagull.jpg",
+    "monkey.png",
+    "sunset.jpg"
+  ],
+  "codes": [
+    "PBC3",
+    "PBC4A",
+    "PBC4_PROJECT",
+    "PBC4_WARP",
+    "PBC4_INK",
+    "PBC4_LAYERED"
+  ]
+}

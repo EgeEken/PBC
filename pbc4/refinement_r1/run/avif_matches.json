@@ -1,0 +1,870 @@
+[
+  {
+    "image": "googlewiki.png",
+    "preset": "compression",
+    "pbc": {
+      "image": "googlewiki.png",
+      "codec": "PBC4_LAYERED",
+      "variant": "compression",
+      "bytes": 23093,
+      "bpp": 0.2795052105396933,
+      "encode_seconds": 0.8198146574995917,
+      "decode_seconds": 0.019651393000458484,
+      "timing_scope": "Refinement \u00b7 serial, 2 encode / 3 decode trials",
+      "encode_trials": [
+        0.8287487629995667,
+        0.8108805519996167
+      ],
+      "decode_trials": [
+        0.022384324000086053,
+        0.019651393000458484,
+        0.018778220000058354
+      ],
+      "stream_sha256": "352919871332c1c2dbe8c29fb227130928663285168c45d28e2c4a04fdba9b10",
+      "rgb_sha256": "f98b15f7f089d90ff8a361a61916823e3d26fc15bfb66af33fb2f93da1d75fbc",
+      "psnr": 17.49677795022698,
+      "mse": 1157.1843881499053,
+      "ssim1024": 0.6870523036977971,
+      "edge_mae": 24.821768592362986,
+      "false_edge_fraction": 0.049998777037659085,
+      "target_bytes": 23098
+    },
+    "nearest_avif": {
+      "image": "googlewiki.png",
+      "codec": "AVIF",
+      "variant": "s6q1",
+      "bytes": 19729,
+      "bpp": 0.2387891698236526,
+      "encode_seconds": 0.6749337410001317,
+      "decode_seconds": 0.00844631899963133,
+      "timing_scope": "Refinement \u00b7 serial, 1 encode / 3 decode trials",
+      "encode_trials": [
+        0.6749337410001317
+      ],
+      "decode_trials": [
+        0.00844631899963133,
+        0.007459096000275167,
+        0.010764005999590154
+      ],
+      "stream_sha256": "82228a21aae0475307f19b2ba7ed6757e5ba564b7fd1af1c0a37f63425f3a86a",
+      "rgb_sha256": "b8feef76d73883d8c47ba9c2c00aad6c73b47a239d1c69e56e201ce8ce755c9b",
+      "psnr": 21.22080582718944,
+      "mse": 490.9076253817633,
+      "ssim1024": 0.8717463137690448,
+      "edge_mae": 11.075095144713563,
+      "false_edge_fraction": 0.01093328332776206,
+      "params": {
+        "q": 1,
+        "subsampling": "4:2:0",
+        "speed": 6
+      }
+    },
+    "psnr_difference": 3.7240278769624595
+  },
+  {
+    "image": "googlewiki.png",
+    "preset": "high_quality",
+    "pbc": {
+      "image": "googlewiki.png",
+      "codec": "PBC4_LAYERED",
+      "variant": "high_quality",
+      "bytes": 138331,
+      "bpp": 1.6742837777320536,
+      "encode_seconds": 1.5531584959999236,
+      "decode_seconds": 0.08407433100001072,
+      "timing_scope": "Refinement \u00b7 serial, 2 encode / 3 decode trials",
+      "encode_trials": [
+        1.6355572570000732,
+        1.470759734999774
+      ],
+      "decode_trials": [
+        0.08436601999983395,
+        0.08407433100001072,
+        0.08216404699942359
+      ],
+      "stream_sha256": "3642f5eaec7620595c480162fa6675d08a15b12c9c46f6362881c83f9bc0a3a3",
+      "rgb_sha256": "2e0a6f31ef4e6edd0285364f064f319f7cf3a02d0e8a20828fa49220cb999bb5",
+      "psnr": 25.181964054816785,
+      "mse": 197.18957700423218,
+      "ssim1024": 0.9463993546620643,
+      "edge_mae": 5.699940697027782,
+      "false_edge_fraction": 0.006137232680814982,
+      "target_bytes": 138340
+    },
+    "nearest_avif": {
+      "image": "googlewiki.png",
+      "codec": "AVIF",
+      "variant": "s6q80",
+      "bytes": 100740,
+      "bpp": 1.2193025986129435,
+      "encode_seconds": 1.2577022850000503,
+      "decode_seconds": 0.013615132999802881,
+      "timing_scope": "Refinement \u00b7 serial, 1 encode / 3 decode trials",
+      "encode_trials": [
+        1.2577022850000503
+      ],
+      "decode_trials": [
+        0.013615132999802881,
+        0.012792360000275949,
+        0.01483654099956766
+      ],
+      "stream_sha256": "cb5600fb30013933378bc2250287ca618db6152b7f5cbfd0797a545f0b82915e",
+      "rgb_sha256": "542c59ee15bf418eab13be78351d477c4078df42c333c74c7fc72fc2dc5716ca",
+      "psnr": 25.155313780393914,
+      "mse": 198.40334176541074,
+      "ssim1024": 0.9573126074157038,
+      "edge_mae": 2.207044011994374,
+      "false_edge_fraction": 0.0001161814223867333,
+      "params": {
+        "q": 80,
+        "subsampling": "4:2:0",
+        "speed": 6
+      }
+    },
+    "psnr_difference": -0.026650274422870268
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "compression",
+    "pbc": {
+      "image": "flower.jpg",
+      "codec": "PBC4_LAYERED",
+      "variant": "compression",
+      "bytes": 6909,
+      "bpp": 0.006483379127066348,
+      "encode_seconds": 1.1465447880000283,
+      "decode_seconds": 0.07245676099955745,
+      "timing_scope": "Refinement \u00b7 serial, 2 encode / 3 decode trials",
+      "encode_trials": [
+        1.2371027399995,
+        1.0559868360005567
+      ],
+      "decode_trials": [
+        0.07193908200042642,
+        0.07245676099955745,
+        0.08840306900037831
+      ],
+      "stream_sha256": "8b7fbdfbcf198f4c574f88189d4ed179711568d6da4c96722ce305c1b5e4de86",
+      "rgb_sha256": "9be3fe1a11e6f415f331bd415bb715ea452da64fb2cb44d2b441061c008c4e78",
+      "psnr": 27.894610724567762,
+      "mse": 105.58914869168807,
+      "ssim1024": 0.8870818406633854,
+      "edge_mae": 2.35696024860215,
+      "false_edge_fraction": 0.00013178710606170216,
+      "target_bytes": 6949
+    },
+    "nearest_avif": {
+      "image": "flower.jpg",
+      "codec": "AVIF",
+      "variant": "s6q0",
+      "bytes": 24940,
+      "bpp": 0.02340360043841869,
+      "encode_seconds": 1.4814207429999442,
+      "decode_seconds": 0.04652534100023331,
+      "timing_scope": "Refinement \u00b7 serial, 1 encode / 3 decode trials",
+      "encode_trials": [
+        1.4814207429999442
+      ],
+      "decode_trials": [
+        0.04652534100023331,
+        0.056721202000517223,
+        0.04051938600059657
+      ],
+      "stream_sha256": "ee2609e17b4d7d0ae73ce03b013b4e7547c94135ba2c8e8045a84d21f9691521",
+      "rgb_sha256": "7115afe43657a40721e87190038bc7fa09044214fec3c43ea39db0946320ed47",
+      "psnr": 36.48286916612398,
+      "mse": 14.614819105370628,
+      "ssim1024": 0.9589383005603459,
+      "edge_mae": 1.9778249853648007,
+      "false_edge_fraction": 0.00017440761695825265,
+      "params": {
+        "q": 0,
+        "subsampling": "4:2:0",
+        "speed": 6
+      }
+    },
+    "psnr_difference": 8.58825844155622
+  },
+  {
+    "image": "flower.jpg",
+    "preset": "high_quality",
+    "pbc": {
+      "image": "flower.jpg",
+      "codec": "PBC4_LAYERED",
+      "variant": "high_quality",
+      "bytes": 29576,
+      "bpp": 0.027754005074846478,
+      "encode_seconds": 1.480030177000117,
+      "decode_seconds": 0.09016853699995409,
+      "timing_scope": "Refinement \u00b7 serial, 2 encode / 3 decode trials",
+      "encode_trials": [
+        1.4628529869996783,
+        1.4972073670005557
+      ],
+      "decode_trials": [
+        0.10582372899989423,
+        0.09016853699995409,
+        0.08939106800062291
+      ],
+      "stream_sha256": "e71310c02af4c86c5476a0eda719613be8886e2116765c1f74ba68deac9bf50d",
+      "rgb_sha256": "27ff31a487f59f6d062cb18e25bad2c4cb1243852f7e62edec1294eeb112d5ea",
+      "psnr": 33.99879734799467,
+      "mse": 25.894088385658304,
+      "ssim1024": 0.9556049650797313,
+      "edge_mae": 2.104865260858761,
+      "false_edge_fraction": 0.0006426724406243008,
+      "target_bytes": 29598
+    },
+    "nearest_avif": {
+      "image": "flower.jpg",
+      "codec": "AVIF",
+      "variant": "s6q0",
+      "bytes": 24940,
+      "bpp": 0.02340360043841869,
+      "encode_seconds": 1.4814207429999442,
+      "decode_seconds": 0.04652534100023331,
+      "timing_scope": "Refinement \u00b7 serial, 1 encode / 3 decode trials",
+      "encode_trials": [
+        1.4814207429999442
+      ],
+      "decode_trials": [
+        0.04652534100023331,
+        0.056721202000517223,
+        0.04051938600059657
+      ],
+      "stream_sha256": "ee2609e17b4d7d0ae73ce03b013b4e7547c94135ba2c8e8045a84d21f9691521",
+      "rgb_sha256": "7115afe43657a40721e87190038bc7fa09044214fec3c43ea39db0946320ed47",
+      "psnr": 36.48286916612398,
+      "mse": 14.614819105370628,
+      "ssim1024": 0.9589383005603459,
+      "edge_mae": 1.9778249853648007,
+      "false_edge_fraction": 0.00017440761695825265,
+      "params": {
+        "q": 0,
+        "subsampling": "4:2:0",
+        "speed": 6
+      }
+    },
+    "psnr_difference": 2.4840718181293155
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "compression",
+    "pbc": {
+      "image": "coast.jpg",
+      "codec": "PBC4_LAYERED",
+      "variant": "compression",
+      "bytes": 3702,
+      "bpp": 0.0024664214902462424,
+      "encode_seconds": 0.498586857000646,
+      "decode_seconds": 0.0620398210003259,
+      "timing_scope": "Refinement \u00b7 serial, 2 encode / 3 decode trials",
+      "encode_trials": [
+        0.4986004850006793,
+        0.4985732290006126
+      ],
+      "decode_trials": [
+        0.05372276000070997,
+        0.06435597499967116,
+        0.0620398210003259
+      ],
+      "stream_sha256": "17bb360ab0807aac6cf5a1e743324cfc95272c765ab6256aa4fb96f5cf252ab0",
+      "rgb_sha256": "21e6cba4b0f6cf50cac33ee2aaf75cbc9ba69a1847421bfc8a67b30f8f88ca6d",
+      "psnr": 29.20878691972409,
+      "mse": 78.01923163619728,
+      "ssim1024": 0.8903709309435603,
+      "edge_mae": 3.3257210504445385,
+      "false_edge_fraction": 4.9750598088711806e-05,
+      "target_bytes": 3704
+    },
+    "nearest_avif": {
+      "image": "coast.jpg",
+      "codec": "AVIF",
+      "variant": "s6q0",
+      "bytes": 21448,
+      "bpp": 0.014289521372987954,
+      "encode_seconds": 1.694358912000098,
+      "decode_seconds": 0.07783320699945762,
+      "timing_scope": "Refinement \u00b7 serial, 1 encode / 3 decode trials",
+      "encode_trials": [
+        1.694358912000098
+      ],
+      "decode_trials": [
+        0.11039586400056578,
+        0.07783320699945762,
+        0.06487598700005037
+      ],
+      "stream_sha256": "e174d042db4bef0a9a0e142bc56f5f1b04feeeb36cfa65f9990a6b83e32abde7",
+      "rgb_sha256": "81f1911fe8a75e52ae27b7c5e68d18e6314cadddb1c429042e9f355d2b5fb1d2",
+      "psnr": 38.007053288975456,
+      "mse": 10.289044178392496,
+      "ssim1024": 0.9688329425475278,
+      "edge_mae": 3.066385116412598,
+      "false_edge_fraction": 0.00020332853131908304,
+      "params": {
+        "q": 0,
+        "subsampling": "4:2:0",
+        "speed": 6
+      }
+    },
+    "psnr_difference": 8.798266369251365
+  },
+  {
+    "image": "coast.jpg",
+    "preset": "high_quality",
+    "pbc": {
+      "image": "coast.jpg",
+      "codec": "PBC4_LAYERED",
+      "variant": "high_quality",
+      "bytes": 26139,
+      "bpp": 0.0174148544931244,
+      "encode_seconds": 4.07212140449974,
+      "decode_seconds": 0.1833843730000808,
+      "timing_scope": "Refinement \u00b7 serial, 2 encode / 3 decode trials",
+      "encode_trials": [
+        5.011449208999693,
+        3.1327935999997862
+      ],
+      "decode_trials": [
+        0.1833843730000808,
+        0.21860741399996186,
+        0.16572813099992345
+      ],
+      "stream_sha256": "a56ea07c628db624d6fc47750ab84a3e023752acce99d7ec6b4fb6e18d44d24c",
+      "rgb_sha256": "1d0632370dc1e0365c862d6d6a3380e80cbf4642ae53c24b7019adc5621c4583",
+      "psnr": 34.66126742040101,
+      "mse": 22.2307246140248,
+      "ssim1024": 0.9566653747624289,
+      "edge_mae": 3.183231219336272,
+      "false_edge_fraction": 0.00028011749793426866,
+      "target_bytes": 26146
+    },
+    "nearest_avif": {
+      "image": "coast.jpg",
+      "codec": "AVIF",
+      "variant": "s6q0",
+      "bytes": 21448,
+      "bpp": 0.014289521372987954,
+      "encode_seconds": 1.694358912000098,
+      "decode_seconds": 0.07783320699945762,
+      "timing_scope": "Refinement \u00b7 serial, 1 encode / 3 decode trials",
+      "encode_trials": [
+        1.694358912000098
+      ],
+      "decode_trials": [
+        0.11039586400056578,
+        0.07783320699945762,
+        0.06487598700005037
+      ],
+      "stream_sha256": "e174d042db4bef0a9a0e142bc56f5f1b04feeeb36cfa65f9990a6b83e32abde7",
+      "rgb_sha256": "81f1911fe8a75e52ae27b7c5e68d18e6314cadddb1c429042e9f355d2b5fb1d2",
+      "psnr": 38.007053288975456,
+      "mse": 10.289044178392496,
+      "ssim1024": 0.9688329425475278,
+      "edge_mae": 3.066385116412598,
+      "false_edge_fraction": 0.00020332853131908304,
+      "params": {
+        "q": 0,
+        "subsampling": "4:2:0",
+        "speed": 6
+      }
+    },
+    "psnr_difference": 3.3457858685744455
+  },
+  {
+    "image": "cat.jpg",
+    "preset": "compression",
+    "pbc": {
+      "image": "cat.jpg",
+      "codec": "PBC4_LAYERED",
+      "variant": "compression",
+      "bytes": 5454,
+      "bpp": 0.005118012702130535,
+      "encode_seconds": 1.4723665199999232,
+      "decode_seconds": 0.05645169299987174,
+      "timing_scope": "Refinement \u00b7 serial, 2 encode / 3 decode trials",
+      "encode_trials": [
+        1.3086370319997513,
+        1.636096008000095
+      ],
+      "decode_trials": [
+        0.05645169299987174,
+        0.057892751000508724,
+        0.048824954999872716
+      ],
+      "stream_sha256": "713065366b713e039e45e7c7389a85baff1e82c87b7b51030cf902601d143ebc",
+      "rgb_sha256": "368018eab0d9e5d1d622f7e984e19a074bb1989d650b3964f007d3a6ebc452a1",
+      "psnr": 21.308514572002608,
+      "mse": 481.0928513292695,
+      "ssim1024": 0.5376210240570098,
+      "edge_mae": 13.822661605425719,
+      "false_edge_fraction": 4.592119687123579e-05,
+      "target_bytes": 5474
+    },
+    "nearest_avif": {
+      "image": "cat.jpg",
+      "codec": "AVIF",
+      "variant": "s6q1",
+      "bytes": 26248,
+      "bpp": 0.02463102262660841,
+      "encode_seconds": 1.8694182049994197,
+      "decode_seconds": 0.05232496299959166,
+      "timing_scope": "Refinement \u00b7 serial, 1 encode / 3 decode trials",
+      "encode_trials": [
+        1.8694182049994197
+      ],
+      "decode_trials": [
+        0.054368867999983195,
+        0.05232496299959166,
+        0.04735070100014127
+      ],
+      "stream_sha256": "91e83b8313722af7bbcbaa3748b32bc71734287447d58e636e1ec86913847111",
+      "rgb_sha256": "f061487f881f2658bf63b95d0a090f9388888f75fea1db71ddebba5266ff2047",
+      "psnr": 26.428175757957764,
+      "mse": 148.00036452781157,
+      "ssim1024": 0.8896150220877073,
+      "edge_mae": 10.27439955782639,
+      "false_edge_fraction": 0.0018368478748494314,
+      "params": {
+        "q": 1,
+        "subsampling": "4:2:0",
+        "speed": 6
+      }
+    },
+    "psnr_difference": 5.119661185955156
+  },
+  {
+    "image": "cat.jpg",
+    "preset": "high_quality",
+    "pbc": {
+      "image": "cat.jpg",
+      "codec": "PBC4_LAYERED",
+      "variant": "high_quality",
+      "bytes": 58536,
+      "bpp": 0.05492995810999504,
+      "encode_seconds": 3.3327461970002332,
+      "decode_seconds": 0.20639200400000846,
+      "timing_scope": "Refinement \u00b7 serial, 2 encode / 3 decode trials",
+      "encode_trials": [
+        3.3078988970000864,
+        3.35759349700038
+      ],
+      "decode_trials": [
+        0.15627777999998216,
+        0.2122984039997391,
+        0.20639200400000846
+      ],
+      "stream_sha256": "6823718f2fc4dda9bcca5846121622d6b28b260fc40a43edd6b19c254a211b92",
+      "rgb_sha256": "4881f696b3fa6514b7ba215ded0921b5422c6f7ad6a699c2b2d43850dd94c390",
+      "psnr": 23.494675185405182,
+      "mse": 290.8123476279222,
+      "ssim1024": 0.7614571106400977,
+      "edge_mae": 12.173997540931703,
+      "false_edge_fraction": 0.0008642604744483863,
+      "target_bytes": 58695
+    },
+    "nearest_avif": {
+      "image": "cat.jpg",
+      "codec": "AVIF",
+      "variant": "s6q1",
+      "bytes": 26248,
+      "bpp": 0.02463102262660841,
+      "encode_seconds": 1.8694182049994197,
+      "decode_seconds": 0.05232496299959166,
+      "timing_scope": "Refinement \u00b7 serial, 1 encode / 3 decode trials",
+      "encode_trials": [
+        1.8694182049994197
+      ],
+      "decode_trials": [
+        0.054368867999983195,
+        0.05232496299959166,
+        0.04735070100014127
+      ],
+      "stream_sha256": "91e83b8313722af7bbcbaa3748b32bc71734287447d58e636e1ec86913847111",
+      "rgb_sha256": "f061487f881f2658bf63b95d0a090f9388888f75fea1db71ddebba5266ff2047",
+      "psnr": 26.428175757957764,
+      "mse": 148.00036452781157,
+      "ssim1024": 0.8896150220877073,
+      "edge_mae": 10.27439955782639,
+      "false_edge_fraction": 0.0018368478748494314,
+      "params": {
+        "q": 1,
+        "subsampling": "4:2:0",
+        "speed": 6
+      }
+    },
+    "psnr_difference": 2.933500572552582
+  },
+  {
+    "image": "seagull.jpg",
+    "preset": "compression",
+    "pbc": {
+      "image": "seagull.jpg",
+      "codec": "PBC4_LAYERED",
+      "variant": "compression",
+      "bytes": 7839,
+      "bpp": 0.013342592639872548,
+      "encode_seconds": 1.0323046005000833,
+      "decode_seconds": 0.036579958999936935,
+      "timing_scope": "Refinement \u00b7 serial, 2 encode / 3 decode trials",
+      "encode_trials": [
+        1.066127322000284,
+        0.9984818789998826
+      ],
+      "decode_trials": [
+        0.036579958999936935,
+        0.0372244079999291,
+        0.03560621699944022
+      ],
+      "stream_sha256": "0ffe69cf6f71b84dad7c6c2c0554758535ec972c5f05ce36ee38899e2c082caf",
+      "rgb_sha256": "802324f4ad4b079b42e1a04f7541e501e26ec72dc2025ad8a5453207d636b5ff",
+      "psnr": 25.9616704524545,
+      "mse": 164.78334541809002,
+      "ssim1024": 0.550255403646123,
+      "edge_mae": 5.106174298481892,
+      "false_edge_fraction": 0.0,
+      "target_bytes": 7871
+    },
+    "nearest_avif": {
+      "image": "seagull.jpg",
+      "codec": "AVIF",
+      "variant": "s6q1",
+      "bytes": 30472,
+      "bpp": 0.05186573324686775,
+      "encode_seconds": 1.0713765350001268,
+      "decode_seconds": 0.034550118999504775,
+      "timing_scope": "Refinement \u00b7 serial, 1 encode / 3 decode trials",
+      "encode_trials": [
+        1.0713765350001268
+      ],
+      "decode_trials": [
+        0.038081795999460155,
+        0.033745744999578164,
+        0.034550118999504775
+      ],
+      "stream_sha256": "72c2fef4d5672fbce6519fd57acee42c6ed6cce0e6f32dfa47166ebe3611c022",
+      "rgb_sha256": "b878eb84dde3313692e7cdddcd6692f72a35dd7e84e1a68677d216dcca3556d4",
+      "psnr": 31.353116811269594,
+      "mse": 47.61772907564093,
+      "ssim1024": 0.8667915365937408,
+      "edge_mae": 3.1413173723787553,
+      "false_edge_fraction": 0.00046304133515230573,
+      "params": {
+        "q": 1,
+        "subsampling": "4:2:0",
+        "speed": 6
+      }
+    },
+    "psnr_difference": 5.391446358815095
+  },
+  {
+    "image": "seagull.jpg",
+    "preset": "high_quality",
+    "pbc": {
+      "image": "seagull.jpg",
+      "codec": "PBC4_LAYERED",
+      "variant": "high_quality",
+      "bytes": 88127,
+      "bpp": 0.14999906385687564,
+      "encode_seconds": 2.6168769240002803,
+      "decode_seconds": 0.07463124900004914,
+      "timing_scope": "Refinement \u00b7 serial, 2 encode / 3 decode trials",
+      "encode_trials": [
+        2.794097664000219,
+        2.4396561840003415
+      ],
+      "decode_trials": [
+        0.07463124900004914,
+        0.112252735999391,
+        0.06742644900077721
+      ],
+      "stream_sha256": "8beb026619168ceaf6041c9619a13620313ce3ca4a09975d705d5d0e3e6b7edf",
+      "rgb_sha256": "8ab538a347927ccd72fe751090cf9f0682d3af0bd20283fbd7cfc391b8ff3456",
+      "psnr": 31.076891773769567,
+      "mse": 50.7447577403434,
+      "ssim1024": 0.8358071423300842,
+      "edge_mae": 3.321006753933934,
+      "false_edge_fraction": 0.00018422074624339045,
+      "target_bytes": 88290
+    },
+    "nearest_avif": {
+      "image": "seagull.jpg",
+      "codec": "AVIF",
+      "variant": "s6q1",
+      "bytes": 30472,
+      "bpp": 0.05186573324686775,
+      "encode_seconds": 1.0713765350001268,
+      "decode_seconds": 0.034550118999504775,
+      "timing_scope": "Refinement \u00b7 serial, 1 encode / 3 decode trials",
+      "encode_trials": [
+        1.0713765350001268
+      ],
+      "decode_trials": [
+        0.038081795999460155,
+        0.033745744999578164,
+        0.034550118999504775
+      ],
+      "stream_sha256": "72c2fef4d5672fbce6519fd57acee42c6ed6cce0e6f32dfa47166ebe3611c022",
+      "rgb_sha256": "b878eb84dde3313692e7cdddcd6692f72a35dd7e84e1a68677d216dcca3556d4",
+      "psnr": 31.353116811269594,
+      "mse": 47.61772907564093,
+      "ssim1024": 0.8667915365937408,
+      "edge_mae": 3.1413173723787553,
+      "false_edge_fraction": 0.00046304133515230573,
+      "params": {
+        "q": 1,
+        "subsampling": "4:2:0",
+        "speed": 6
+      }
+    },
+    "psnr_difference": 0.27622503750002636
+  },
+  {
+    "image": "monkey.png",
+    "preset": "compression",
+    "pbc": {
+      "image": "monkey.png",
+      "codec": "PBC4_LAYERED",
+      "variant": "compression",
+      "bytes": 6031,
+      "bpp": 0.1576732026143791,
+      "encode_seconds": 0.26092487149981025,
+      "decode_seconds": 0.0075317509999877075,
+      "timing_scope": "Refinement \u00b7 serial, 2 encode / 3 decode trials",
+      "encode_trials": [
+        0.2608129709997229,
+        0.2610367719998976
+      ],
+      "decode_trials": [
+        0.007741526999780035,
+        0.007423809000101755,
+        0.0075317509999877075
+      ],
+      "stream_sha256": "c1481ee601157fb728e02e8e5e9fff6286b526050ada9a59154ecdda02902257",
+      "rgb_sha256": "e2c4cd15c8a0b8ab1d74474022d3435f36fc7e9764b7be6f90425e0c4077dcdc",
+      "psnr": 31.5605276914537,
+      "mse": 45.39704575163399,
+      "ssim1024": 0.9158565383293343,
+      "edge_mae": 2.108874025407344,
+      "false_edge_fraction": 0.0010678754235455266,
+      "target_bytes": 6069
+    },
+    "nearest_avif": {
+      "image": "monkey.png",
+      "codec": "AVIF",
+      "variant": "s6q1",
+      "bytes": 2931,
+      "bpp": 0.07662745098039216,
+      "encode_seconds": 0.131220210999345,
+      "decode_seconds": 0.002372839999225107,
+      "timing_scope": "Refinement \u00b7 serial, 1 encode / 3 decode trials",
+      "encode_trials": [
+        0.131220210999345
+      ],
+      "decode_trials": [
+        0.003579670999897644,
+        0.002372839999225107,
+        0.001906956999846443
+      ],
+      "stream_sha256": "899fd69ef0ace999e362bd9f3a860f882242a607061f2d0ef4ca310a8de4b96b",
+      "rgb_sha256": "0fa0e5eefcc0dcb8b3320a327071b15a2d9616c6d67b5085624179a3474aed10",
+      "psnr": 31.964565733239418,
+      "mse": 41.36411982570806,
+      "ssim1024": 0.9141884609138643,
+      "edge_mae": 2.0808694857823826,
+      "false_edge_fraction": 0.00036947588493980245,
+      "params": {
+        "q": 1,
+        "subsampling": "4:2:0",
+        "speed": 6
+      }
+    },
+    "psnr_difference": 0.4040380417857179
+  },
+  {
+    "image": "monkey.png",
+    "preset": "high_quality",
+    "pbc": {
+      "image": "monkey.png",
+      "codec": "PBC4_LAYERED",
+      "variant": "high_quality",
+      "bytes": 18522,
+      "bpp": 0.48423529411764704,
+      "encode_seconds": 0.41103621849970295,
+      "decode_seconds": 0.013430879999759782,
+      "timing_scope": "Refinement \u00b7 serial, 2 encode / 3 decode trials",
+      "encode_trials": [
+        0.3985891489992355,
+        0.42348328800017043
+      ],
+      "decode_trials": [
+        0.012937946999954875,
+        0.013576798999565654,
+        0.013430879999759782
+      ],
+      "stream_sha256": "fa4a1d13cda301a7ee69bedc0faa4f4ebf0e24004d3a98b8220aa527d45011fc",
+      "rgb_sha256": "596b488fa74f611df64b6bb9771f1adb6bbc4e2d2484fe8518717d718fb0379c",
+      "psnr": 38.14422975290728,
+      "mse": 9.969132897603485,
+      "ssim1024": 0.9695635980728708,
+      "edge_mae": 1.2998593929889442,
+      "false_edge_fraction": 8.561026602263716e-05,
+      "target_bytes": 18543
+    },
+    "nearest_avif": {
+      "image": "monkey.png",
+      "codec": "AVIF",
+      "variant": "s6q34",
+      "bytes": 6286,
+      "bpp": 0.16433986928104574,
+      "encode_seconds": 0.12346072299988009,
+      "decode_seconds": 0.0028408459993443103,
+      "timing_scope": "Refinement \u00b7 serial, 1 encode / 3 decode trials",
+      "encode_trials": [
+        0.12346072299988009
+      ],
+      "decode_trials": [
+        0.0029339459997572703,
+        0.0028408459993443103,
+        0.00253169000006892
+      ],
+      "stream_sha256": "cbef3b9e88b5c1c14b06045add7c159b51e8c79d1593168dbe726cb23b135c53",
+      "rgb_sha256": "92fb5e1969452844f3cbfd97bddb54bf13c4bf75141ab8b6540416677583ef1c",
+      "psnr": 38.013687509549065,
+      "mse": 10.273338779956427,
+      "ssim1024": 0.9652338390040182,
+      "edge_mae": 1.3733881772944738,
+      "false_edge_fraction": 3.1540624324129476e-05,
+      "params": {
+        "q": 34,
+        "subsampling": "4:2:0",
+        "speed": 6
+      }
+    },
+    "psnr_difference": -0.13054224335821374
+  },
+  {
+    "image": "sunset.jpg",
+    "preset": "compression",
+    "pbc": {
+      "image": "sunset.jpg",
+      "codec": "PBC4_LAYERED",
+      "variant": "compression",
+      "bytes": 6937,
+      "bpp": 0.004621708773051914,
+      "encode_seconds": 1.318082089499967,
+      "decode_seconds": 0.09654077499999403,
+      "timing_scope": "Refinement \u00b7 serial, 2 encode / 3 decode trials",
+      "encode_trials": [
+        1.2597495660002096,
+        1.3764146129997243
+      ],
+      "decode_trials": [
+        0.09575584399954096,
+        0.09654077499999403,
+        0.20952773899989552
+      ],
+      "stream_sha256": "1e739843a5ad459991e84c250c3ea6fc18e356b82561fd09f9e43d3736040040",
+      "rgb_sha256": "d995776f657dd9d4c75a70bf2d37b5d8c5fc8249dcee9ecdbcd03301ebcc71be",
+      "psnr": 21.365165514827215,
+      "mse": 474.8580550669794,
+      "ssim1024": 0.6546890261993176,
+      "edge_mae": 11.863232263669046,
+      "false_edge_fraction": 0.0,
+      "target_bytes": 6937
+    },
+    "nearest_avif": {
+      "image": "sunset.jpg",
+      "codec": "AVIF",
+      "variant": "s6q1",
+      "bytes": 68508,
+      "bpp": 0.045642788615286214,
+      "encode_seconds": 3.135945095000352,
+      "decode_seconds": 0.09110394300023472,
+      "timing_scope": "Refinement \u00b7 serial, 1 encode / 3 decode trials",
+      "encode_trials": [
+        3.135945095000352
+      ],
+      "decode_trials": [
+        0.12079167799947754,
+        0.09110394300023472,
+        0.06441545500001666
+      ],
+      "stream_sha256": "43d1cc6a355eb8efc9746a9261831542c54d4c882b7bd2f6fef6bda7a0e5e4e0",
+      "rgb_sha256": "271593b7be2c869d473bf7e1706e5dc9fe7140713c341cbd11eb34df086be401",
+      "psnr": 25.323923884466645,
+      "mse": 190.84815790116548,
+      "ssim1024": 0.8988580452720498,
+      "edge_mae": 8.373245513815181,
+      "false_edge_fraction": 0.0018618588764938541,
+      "params": {
+        "q": 1,
+        "subsampling": "4:2:0",
+        "speed": 6
+      }
+    },
+    "psnr_difference": 3.9587583696394297
+  },
+  {
+    "image": "sunset.jpg",
+    "preset": "high_quality",
+    "pbc": {
+      "image": "sunset.jpg",
+      "codec": "PBC4_LAYERED",
+      "variant": "high_quality",
+      "bytes": 109411,
+      "bpp": 0.07289401449738833,
+      "encode_seconds": 3.6066725489999953,
+      "decode_seconds": 0.1711397080007373,
+      "timing_scope": "Refinement \u00b7 serial, 2 encode / 3 decode trials",
+      "encode_trials": [
+        3.4372285150002426,
+        3.776116582999748
+      ],
+      "decode_trials": [
+        0.18798542700005783,
+        0.12924219199976505,
+        0.1711397080007373
+      ],
+      "stream_sha256": "b71dfe020a83af5570cf285542f9723f9b8da31afbaf3ac487507b9e6157d203",
+      "rgb_sha256": "13c8446c89cef6c8dc34f43d74e6a07abcbb33fd6ac63097666eb2fe248bf5c9",
+      "psnr": 24.113869733022728,
+      "mse": 252.16998207258465,
+      "ssim1024": 0.8330748653921823,
+      "edge_mae": 9.825520720882512,
+      "false_edge_fraction": 0.0007981424016701343,
+      "target_bytes": 110153
+    },
+    "nearest_avif": {
+      "image": "sunset.jpg",
+      "codec": "AVIF",
+      "variant": "s6q1",
+      "bytes": 68508,
+      "bpp": 0.045642788615286214,
+      "encode_seconds": 3.135945095000352,
+      "decode_seconds": 0.09110394300023472,
+      "timing_scope": "Refinement \u00b7 serial, 1 encode / 3 decode trials",
+      "encode_trials": [
+        3.135945095000352
+      ],
+      "decode_trials": [
+        0.12079167799947754,
+        0.09110394300023472,
+        0.06441545500001666
+      ],
+      "stream_sha256": "43d1cc6a355eb8efc9746a9261831542c54d4c882b7bd2f6fef6bda7a0e5e4e0",
+      "rgb_sha256": "271593b7be2c869d473bf7e1706e5dc9fe7140713c341cbd11eb34df086be401",
+      "psnr": 25.323923884466645,
+      "mse": 190.84815790116548,
+      "ssim1024": 0.8988580452720498,
+      "edge_mae": 8.373245513815181,
+      "false_edge_fraction": 0.0018618588764938541,
+      "params": {
+        "q": 1,
+        "subsampling": "4:2:0",
+        "speed": 6
+      }
+    },
+    "psnr_difference": 1.2100541514439165
+  }
+]

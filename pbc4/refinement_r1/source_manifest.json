@@ -1,0 +1,138 @@
+[
+  {
+    "name": "ducklings.jpg",
+    "role": "train",
+    "width": 4240,
+    "height": 2832,
+    "file_sha256": "3f9857490373bd56a5ca9d173998aea94a3d356fa2bbeef4ca41728584f1da43",
+    "rgb_sha256": "8f6d5b4a049463aeddefd6b6670e3bedbb3d21cdb6a3051500bc6663a2417090"
+  },
+  {
+    "name": "field.jpg",
+    "role": "train",
+    "width": 2832,
+    "height": 4240,
+    "file_sha256": "c14f283e160ca729615378dbed4ddaeaa36768401105081fcb5ae3efb578e982",
+    "rgb_sha256": "f471ba974c4ee8b550df45f9e3876659a407f687b5358ca9424e9f5a314fb2e8"
+  },
+  {
+    "name": "monet.jpg",
+    "role": "train",
+    "width": 900,
+    "height": 939,
+    "file_sha256": "ea9dc92627a5226e2bcb1ba9cb029cdb68380ef922f24866e8222ff56a093ea7",
+    "rgb_sha256": "8c1ebde06f83ddf6bcba9e94286b0462b6d94c5b78459b1f1c01d229f6d79588"
+  },
+  {
+    "name": "mario64.png",
+    "role": "train",
+    "width": 1152,
+    "height": 864,
+    "file_sha256": "19e195de8f46fc4c4ef19925461c21da5769d682b152c967a783d5d3868c00d9",
+    "rgb_sha256": "34ba2e4bb282b94b1ca24e2473e5390d44f4846149b3264d8e8b898074e398d1"
+  },
+  {
+    "name": "stockpoint.jpg",
+    "role": "train",
+    "width": 1300,
+    "height": 867,
+    "file_sha256": "3175eac094fa5b7f9641eb0873ddc3b9b544259c5620e3f1a3b82ad982f1e030",
+    "rgb_sha256": "57b31427e9c497a8803178ef3b32559f22f9a66b732cdf3ca38650ae446608fe"
+  },
+  {
+    "name": "eiffel.png",
+    "role": "train",
+    "width": 487,
+    "height": 487,
+    "file_sha256": "90424a60b193cbbc66a20a4039d12dda76059333a04a6037ac9947276a60c93e",
+    "rgb_sha256": "8f634f18c1a0141720cb701d3682a726f9957966d61eec4aeb63fd20980e9b0e"
+  },
+  {
+    "name": "sample2.jpg",
+    "role": "train",
+    "width": 512,
+    "height": 512,
+    "file_sha256": "84e9f8a198988a8c6cdad4e1ecbb87f08b0bcf78e7e714486f2ad4da06f93d6d",
+    "rgb_sha256": "4279c1732139ca843d8af6eb3bd65ce0769025b83eec501f3fe7c68b02d7af74"
+  },
+  {
+    "name": "sample4.jpg",
+    "role": "train",
+    "width": 512,
+    "height": 512,
+    "file_sha256": "039ed5e4d5d78ae7dc80f32873acbb7630f3841952281b2349314b116cd8aa63",
+    "rgb_sha256": "f51fea216ce6a97b4984b1bd475b346e47ce388f356c08cfd3b92267dd1ba792"
+  },
+  {
+    "name": "15k_kills.png",
+    "role": "train",
+    "width": 407,
+    "height": 426,
+    "file_sha256": "c8bdaac8f41d7231e7d8ed2ed280b3fc430d5b5222a0577c6ae6c1863678759c",
+    "rgb_sha256": "508e2dd2006fb0037308b1f8c35574e484473792efbcfb7b41079a5418b1351e"
+  },
+  {
+    "name": "ratedistortion.png",
+    "role": "train",
+    "width": 509,
+    "height": 392,
+    "file_sha256": "e2fc378ea28312d303c38934d88968913f1018744e7d68f92dfaf7c5bb0a6c10",
+    "rgb_sha256": "18c9d86ecfb4037aeebe08d36db879d1ac84028ba6888739c277ad083110be71"
+  },
+  {
+    "name": "googlewiki.png",
+    "role": "evaluation",
+    "width": 814,
+    "height": 812,
+    "file_sha256": "cb2cc48d6a03b603d217b59fc4a3d3e53c6bebdff09e0a8172640bf85ccde94e",
+    "rgb_sha256": "e9a58b00eac2a2f5055a3a72f718200a62e387ae63d223367c23c7919bdf297a"
+  },
+  {
+    "name": "flower.jpg",
+    "role": "evaluation",
+    "width": 3576,
+    "height": 2384,
+    "file_sha256": "a8a33c44cfaf9b251d896181d55e30a8bd1e53fa41574c8f75b74950d73f2f72",
+    "rgb_sha256": "d1d38661d2d81d1159747e45f31c3c7ccb0e5ff2b52b63e55d2b41f72b56aec3"
+  },
+  {
+    "name": "coast.jpg",
+    "role": "evaluation",
+    "width": 4240,
+    "height": 2832,
+    "file_sha256": "7cb3bd541613e2f048a49add80d6e83109686b6744f490d894938ac887765ea2",
+    "rgb_sha256": "29af11f09492532ea4d62bde434cacf99f7fe79d5952f8c5bbefd4a8a53d6887"
+  },
+  {
+    "name": "cat.jpg",
+    "role": "evaluation",
+    "width": 3576,
+    "height": 2384,
+    "file_sha256": "75482650c75b9fc17f4ee2f40b093a6065ca9103216650df5da4dbd492915c4e",
+    "rgb_sha256": "0b6222fb0f560db382a0a41e95642f32a5f918cb0c4ef37cf938fda21b58eac6"
+  },
+  {
+    "name": "seagull.jpg",
+    "role": "evaluation",
+    "width": 1939,
+    "height": 2424,
+    "file_sha256": "d44f39a33b0c39d2ab6442dd3a606f6becb5ac3e91165a4a48c37b1aca5c2639",
+    "rgb_sha256": "8824f7a603ac8d9a74b859f2d726ecde4e67ad2cb85157e75b741a0302cbe40c"
+  },
+  {
+    "name": "monkey.png",
+    "role": "evaluation",
+    "width": 680,
+    "height": 450,
+    "file_sha256": "c0dd08960b30afb33f1a34f2528905d39fd492cc11d2362fcc3d666944972566",
+    "rgb_sha256": "02586703d3362646ee82c15ea3642ce7a682f2b8bc60571367cb6be9114f81c1"
+  },
+  {
+    "name": "sunset.jpg",
+    "role": "evaluation",
+    "width": 2832,
+    "height": 4240,
+    "file_sha256": "e6ed612e51170d488dca3fdc5978a152c68c4a9173e972351719d3f59b96c0b6",
+    "rgb_sha256": "7762e11eaaec3a1445032c0996a4749bbdbc235658ba89394d6a878416ad9b45"
+  }
+]

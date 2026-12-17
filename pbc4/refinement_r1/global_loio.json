@@ -1,0 +1,162 @@
+[
+  {
+    "image": "ducklings.jpg",
+    "preset": "compression",
+    "chosen": "project3",
+    "psnr": 28.792168771340492,
+    "regret": 0.0,
+    "gain": 0.0
+  },
+  {
+    "image": "ducklings.jpg",
+    "preset": "high_quality",
+    "chosen": "project3",
+    "psnr": 33.04869996707143,
+    "regret": 0.0,
+    "gain": 0.0
+  },
+  {
+    "image": "field.jpg",
+    "preset": "compression",
+    "chosen": "ink",
+    "psnr": 26.531606163369904,
+    "regret": 0.2588422239914543,
+    "gain": -0.04631345541823961
+  },
+  {
+    "image": "field.jpg",
+    "preset": "high_quality",
+    "chosen": "ink",
+    "psnr": 29.82029740431235,
+    "regret": 0.4172172641829519,
+    "gain": -0.216235832175947
+  },
+  {
+    "image": "monet.jpg",
+    "preset": "compression",
+    "chosen": "warp_ink",
+    "psnr": 25.612753223891026,
+    "regret": 0.10855706740397864,
+    "gain": -0.10855706740397864
+  },
+  {
+    "image": "monet.jpg",
+    "preset": "high_quality",
+    "chosen": "ink",
+    "psnr": 29.585371574093426,
+    "regret": 0.5708093353338768,
+    "gain": -0.4717497050929289
+  },
+  {
+    "image": "mario64.png",
+    "preset": "compression",
+    "chosen": "warp_project3",
+    "psnr": 21.067050732418814,
+    "regret": 0.080347892857624,
+    "gain": -0.06147474990801172
+  },
+  {
+    "image": "mario64.png",
+    "preset": "high_quality",
+    "chosen": "warp_project3",
+    "psnr": 27.316708582319563,
+    "regret": 0.1193705582875566,
+    "gain": -0.1193705582875566
+  },
+  {
+    "image": "stockpoint.jpg",
+    "preset": "compression",
+    "chosen": "warp_ink",
+    "psnr": 30.249252041958428,
+    "regret": 1.0572301946093319,
+    "gain": -1.0572301946093319
+  },
+  {
+    "image": "stockpoint.jpg",
+    "preset": "high_quality",
+    "chosen": "warp_project3",
+    "psnr": 36.3387654216698,
+    "regret": 0.11410197527825261,
+    "gain": -0.11410197527825261
+  },
+  {
+    "image": "eiffel.png",
+    "preset": "compression",
+    "chosen": "warp_project3",
+    "psnr": 26.25488036464784,
+    "regret": 0.0,
+    "gain": 0.1303245796330188
+  },
+  {
+    "image": "eiffel.png",
+    "preset": "high_quality",
+    "chosen": "warp_project3",
+    "psnr": 36.45864640418979,
+    "regret": 0.0,
+    "gain": 0.8088488427646041
+  },
+  {
+    "image": "sample2.jpg",
+    "preset": "compression",
+    "chosen": "warp_project3",
+    "psnr": 26.937459204715818,
+    "regret": 0.017466824484632326,
+    "gain": -0.017466824484632326
+  },
+  {
+    "image": "sample2.jpg",
+    "preset": "high_quality",
+    "chosen": "warp_project3",
+    "psnr": 36.18426335073346,
+    "regret": 0.0,
+    "gain": 0.7337758953786349
+  },
+  {
+    "image": "sample4.jpg",
+    "preset": "compression",
+    "chosen": "warp_project3",
+    "psnr": 29.685964367014847,
+    "regret": 0.6348075907562638,
+    "gain": 0.255263144449664
+  },
+  {
+    "image": "sample4.jpg",
+    "preset": "high_quality",
+    "chosen": "warp_project3",
+    "psnr": 37.21166341024079,
+    "regret": 0.0,
+    "gain": 0.030940936915278883
+  },
+  {
+    "image": "15k_kills.png",
+    "preset": "compression",
+    "chosen": "warp_project3",
+    "psnr": 23.621409359027812,
+    "regret": 9.289128859519568,
+    "gain": -0.39997133617175606
+  },
+  {
+    "image": "15k_kills.png",
+    "preset": "high_quality",
+    "chosen": "warp_project3",
+    "psnr": 36.925887430216626,
+    "regret": 2.7775429510023812,
+    "gain": 1.726001468355463
+  },
+  {
+    "image": "ratedistortion.png",
+    "preset": "compression",
+    "chosen": "warp_ink",
+    "psnr": 24.452388044791654,
+    "regret": 0.0,
+    "gain": 0.9558629677585202
+  },
+  {
+    "image": "ratedistortion.png",
+    "preset": "high_quality",
+    "chosen": "warp_ink",
+    "psnr": 29.265459172608107,
+    "regret": 9.114907439487286,
+    "gain": -9.114907439487286
+  }
+]
