@@ -75,10 +75,12 @@ class ResearchBenchmarkTests(unittest.TestCase):
             self.assertEqual(len(keys),len(set(keys)))
             self.assertTrue(all(r["variant"]!="extreme" for r in d["rows"]))
             self.assertTrue(all(r["rgb_sha256"] and r["stream_sha256"] for r in d["rows"]))
-        for codec,variant in [(registry.CURRENT,"compression"),("PBC4_ROUTER","compression"),("PBC3","compression"),("JPEG","q20")]:
+        for codec,variant in [(registry.CURRENT,"compression"),("PBC4_ROUTER","compression"),("PBC3","compression"),("JPEG","q20"),("AVIF","s6q80")]:
             parts=multipart(server._research_archive_reconstruct(self.event,"googlewiki.png",codec,variant))
             meta=json.loads(parts["metadata"]);self.assertTrue(meta["archive_pixels_verified"])
             self.assertEqual(hashlib.sha256(np.asarray(Image.open(io.BytesIO(parts["preview"])).convert("RGB")).tobytes()).hexdigest(),meta["rgb_sha256"])
+        parts=multipart(server._research_archive_reconstruct(self.event,"monkey.png","JPEG","q20-fresh"))
+        self.assertTrue(json.loads(parts["metadata"])["archive_pixels_verified"])
 
 
 if __name__=="__main__":

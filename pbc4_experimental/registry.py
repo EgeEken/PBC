@@ -9,14 +9,15 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import macro, codec_shapes
+from . import macro, codec_shapes, refine
 
 PRESETS = ("compression", "balanced", "quality", "high_quality")
 EXTENDED = ("extended2x", "extended4x")
-CURRENT = "PBC4A"
+CURRENT = "PBC4_LAYERED"
+FEATURED = ("PBC4A",)
 # Each ID is one fixed encoding policy, not a per-point oracle.
 POLICIES = {
-    CURRENT: ("PBC4-A · learned budget (current)", "fovea_full", None),
+    "PBC4A": ("PBC4-A · learned budget (previous)", "fovea_full", None),
     "PBC4A_FIXED": ("PBC4-A · foveated 45%", "fovea_full", .45),
     "PBC4A_PRIORITY": ("PBC4-A · learned priority", "palette_full", .45),
     "PBC4A_GUIDED": ("PBC4-A · canvas-guided", "guided", .45),
@@ -25,6 +26,10 @@ POLICIES = {
     "PBC4_CURVE": ("PBC4-A · curved ribbon", "curved", None),
     "PBC4_STENCIL": ("PBC4-A · soft stencil", "stencil", None),
     "PBC4_ROUTER": ("PBC4-A · shape router", "router", None),
+    "PBC4_PROJECT": ("PBC4 · projected pigment", "project3", None),
+    "PBC4_WARP": ("PBC4 · subject-adaptive initialization", "warp_project3", None),
+    "PBC4_INK": ("PBC4 · contour ink", "ink", None),
+    "PBC4_LAYERED": ("PBC4 · ink + projected detail (current research)", "layered35", None),
 }
 
 
@@ -84,7 +89,9 @@ def encode(rgb, target, codec):
     _,variant,fraction = POLICIES[codec]
     if fraction is None:
         fraction=decide(rgb,target)
-    if variant in codec_shapes.VARIANTS:
+    if variant in refine.VARIANTS:
+        stream=refine.encode(rgb,target,variant,fraction)
+    elif variant in codec_shapes.VARIANTS:
         stream=codec_shapes.encode(rgb,target,variant,fraction)
     else:
         stream=macro.encode(rgb,target,variant,fraction,policy=priority if codec=="PBC4A_PRIORITY" else None)
@@ -94,6 +101,8 @@ def encode(rgb, target, codec):
 
 
 def decode(stream):
+    if stream[:4] in (refine.MAGIC,refine.WARP_MAGIC):
+        return refine.decode(stream)
     if stream.startswith(codec_shapes.MAGIC):
         return codec_shapes.decode(stream)
     return macro.decode(stream,fast_path=True)

@@ -23,7 +23,7 @@ window.BenchmarkPage = (() => {
   const sessions=Object.fromEntries(["live","research"].map(key=>[key,{file:null,controller:null,paused:false,selection:0,previewUrl:null}]));
   const codesFor=key=>key==="research"?[...CODECS,...Object.keys(researchPolicies)]:CODECS;
   const labelFor=(key,c)=>key==="research"&&c==="PBC3"?"PBC3.1":LABELS[c]||c;
-  const researchDefaults=()=>new Set(["PBC3","JPEG","AVIF",researchCatalog?.current].filter(Boolean));
+  const researchDefaults=()=>new Set(["PBC3","JPEG","AVIF",researchCatalog?.current,...(researchCatalog?.featured||[])].filter(Boolean));
   const esc = s => String(s ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const number = (v,n=3) => Number.isFinite(v) ? v.toFixed(n) : "—";
   const fmtTime = v => number(v, v<.01?4:3)+"s";
@@ -148,7 +148,7 @@ window.BenchmarkPage = (() => {
     try{
       researchCatalog=await json("/api/benchmark/research/catalog");
       researchPolicies=researchCatalog.policies;
-      const colors=["#ffb74d","#f0df83","#b6a2ff","#86a9a9","#acb6bd","#e18e60","#ee8fbd","#7dd5d9","#d9ce72"];
+      const colors=["#ffb74d","#f0df83","#b6a2ff","#86a9a9","#acb6bd","#e18e60","#ee8fbd","#7dd5d9","#d9ce72","#00b9ff","#cfefff","#ff5db7","#e5e5e5"];
       Object.entries(researchPolicies).forEach(([c,label],i)=>{LABELS[c]=label;COLORS[c]=colors[i%colors.length];});
       state.research.show=researchDefaults();
       $("research-run-codecs").innerHTML=codecChecks("research-run");

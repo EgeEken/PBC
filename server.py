@@ -823,7 +823,7 @@ def _research_archive():
 def research_catalog():
     archive = _research_archive()
     return dict(policies={c: p[0] for c, p in pbc4_research.POLICIES.items()},
-                current=pbc4_research.CURRENT, presets=pbc4_research.PRESETS,
+                current=pbc4_research.CURRENT, featured=pbc4_research.FEATURED, presets=pbc4_research.PRESETS,
                 extended=pbc4_research.EXTENDED, archive_label=archive["label"],
                 archive_images=list(archive["images"]), archive_note=archive["note"])
 
@@ -955,9 +955,9 @@ def _research_archive_reconstruct(cancelled, name, codec, variant):
         params = row["params"]
         buf = io.BytesIO()
         if codec == "JPEG":
-            img.save(buf, format=codec, quality=params["q"], optimize=True, subsampling=0 if params.get("subsampling") == "4:4:4" else 2)
+            img.save(buf, format=codec, quality=params["q"], optimize=params.get("optimize", True), subsampling=0 if params.get("subsampling") == "4:4:4" else 2)
         else:
-            img.save(buf, format=codec, quality=params["q"], speed=8, subsampling=params.get("subsampling", "4:2:0"), max_threads=1)
+            img.save(buf, format=codec, quality=params["q"], speed=params.get("speed", 8), subsampling=params.get("subsampling", "4:2:0"), max_threads=1)
         stream = buf.getvalue()
         with Image.open(io.BytesIO(stream)) as decoded:
             rec = decoded.convert("RGB")
